@@ -1,0 +1,5590 @@
+{
+  "components": {
+    "schemas": {
+      "AdminAuditEventListResponse": {
+        "description": "Paginated global compliance audit search response.",
+        "properties": {
+          "items": {
+            "description": "Matching audit events.",
+            "items": {
+              "$ref": "#/components/schemas/AdminAuditEventView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta",
+            "description": "Pagination metadata envelope."
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "AdminAuditEventListResponse",
+        "type": "object"
+      },
+      "AdminAuditEventView": {
+        "description": "Immutable HIPAA and compliance audit ledger entry.",
+        "properties": {
+          "action": {
+            "description": "Audit action identifier (e.g., `request.decided`).",
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_role": {
+            "description": "Canonical role snapshotted at event time.",
+            "title": "Actor Role",
+            "type": "string"
+          },
+          "actor_user_id": {
+            "description": "User UUID of the actor who performed the action.",
+            "format": "uuid",
+            "title": "Actor User Id",
+            "type": "string"
+          },
+          "correlation_id": {
+            "description": "End-to-end `X-Request-ID` correlation token.",
+            "title": "Correlation Id",
+            "type": "string"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Target entity UUID (null for lists).",
+            "title": "Entity Id"
+          },
+          "entity_type": {
+            "description": "Audited entity type.",
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "event_uuid": {
+            "description": "Globally unique event UUID.",
+            "format": "uuid",
+            "title": "Event Uuid",
+            "type": "string"
+          },
+          "id": {
+            "description": "Strictly monotonic database identity sequence ID.",
+            "minimum": 1.0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "description": "Zero-PHI operational context (e.g., `projection_schema`, `returned_request_ids`).",
+            "title": "Metadata",
+            "type": "object"
+          },
+          "new_state": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zero-PHI state snapshot after mutation.",
+            "title": "New State"
+          },
+          "occurred_at": {
+            "description": "UTC timestamp when the event occurred.",
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "previous_state": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zero-PHI state snapshot prior to mutation.",
+            "title": "Previous State"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Associated prior authorization request UUID, when applicable.",
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "id",
+          "event_uuid",
+          "occurred_at",
+          "correlation_id",
+          "actor_user_id",
+          "actor_role",
+          "action",
+          "entity_type",
+          "metadata"
+        ],
+        "title": "AdminAuditEventView",
+        "type": "object"
+      },
+      "AdminCoverageSnapshotView": {
+        "description": "Coverage policy snapshotted on a prior authorization request.",
+        "properties": {
+          "coverage_policy_id": {
+            "description": "Snapshotted coverage policy UUID.",
+            "format": "uuid",
+            "title": "Coverage Policy Id",
+            "type": "string"
+          },
+          "effective_from": {
+            "description": "Inclusive coverage start date.",
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inclusive coverage end date.",
+            "title": "Effective To"
+          },
+          "plan_code": {
+            "description": "Health plan code.",
+            "title": "Plan Code",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CoverageStatus",
+            "description": "Coverage policy status."
+          }
+        },
+        "required": [
+          "coverage_policy_id",
+          "plan_code",
+          "status",
+          "effective_from"
+        ],
+        "title": "AdminCoverageSnapshotView",
+        "type": "object"
+      },
+      "AdminOutboxView": {
+        "description": "Transactional outbox partner webhook delivery record.",
+        "properties": {
+          "attempt_count": {
+            "description": "Number of delivery attempts made so far.",
+            "minimum": 0.0,
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "description": "UTC timestamp when the outbox row was enqueued.",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC timestamp when delivery succeeded, or null.",
+            "title": "Delivered At"
+          },
+          "event_type": {
+            "description": "Event type (e.g., `prior_auth.decided`).",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "id": {
+            "description": "Outbox event UUID (also sent as `X-Oxbridge-Event-Id`).",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sanitized transport or HTTP error summary from the latest failed attempt.",
+            "title": "Last Error"
+          },
+          "last_http_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HTTP status returned by the partner webhook endpoint on the latest attempt.",
+            "title": "Last Http Status"
+          },
+          "max_attempts": {
+            "description": "Maximum attempts before dead-lettering.",
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "next_attempt_at": {
+            "description": "UTC timestamp of next scheduled attempt.",
+            "format": "date-time",
+            "title": "Next Attempt At",
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "description": "HIPAA-safe thin webhook payload pointing to `details_url`.",
+            "title": "Payload",
+            "type": "object"
+          },
+          "practice_id": {
+            "description": "Target provider practice UUID.",
+            "format": "uuid",
+            "title": "Practice Id",
+            "type": "string"
+          },
+          "request_id": {
+            "description": "Associated prior authorization request UUID.",
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OutboxStatus",
+            "description": "Outbox delivery state."
+          }
+        },
+        "required": [
+          "id",
+          "request_id",
+          "practice_id",
+          "event_type",
+          "payload",
+          "status",
+          "attempt_count",
+          "max_attempts",
+          "next_attempt_at",
+          "created_at"
+        ],
+        "title": "AdminOutboxView",
+        "type": "object"
+      },
+      "AdminProcedureView": {
+        "description": "Unrestricted procedure projection visible to Ops Admins.",
+        "properties": {
+          "code_system": {
+            "$ref": "#/components/schemas/CodeSystem",
+            "description": "Procedure coding system (`CPT` or `HCPCS`)."
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC timestamp when this procedure was decided.",
+            "title": "Decided At"
+          },
+          "decided_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reviewer user UUID attributed with this procedure decision.",
+            "title": "Decided By User Id"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ProcedureDecision",
+            "description": "Per-procedure review outcome."
+          },
+          "denial_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Official denial explanation.",
+            "title": "Denial Reason"
+          },
+          "denial_reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Structured denial code.",
+            "title": "Denial Reason Code"
+          },
+          "high_units_flagged": {
+            "description": "True when >30 units override was used.",
+            "title": "High Units Flagged",
+            "type": "boolean"
+          },
+          "high_units_justification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Provider justification for >30 units.",
+            "title": "High Units Justification"
+          },
+          "id": {
+            "description": "Unique procedure line identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "internal_reviewer_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Internal UM reviewer notes.",
+            "title": "Internal Reviewer Notes"
+          },
+          "line_number": {
+            "description": "1-based display line order.",
+            "minimum": 1.0,
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "procedure_code": {
+            "description": "Normalized uppercase CPT or HCPCS code.",
+            "title": "Procedure Code",
+            "type": "string"
+          },
+          "units": {
+            "description": "Requested service unit count.",
+            "minimum": 1.0,
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "line_number",
+          "code_system",
+          "procedure_code",
+          "units",
+          "high_units_flagged",
+          "decision"
+        ],
+        "title": "AdminProcedureView",
+        "type": "object"
+      },
+      "AdminRequestAuditTrailResponse": {
+        "description": "Chronological immutable audit trail for a single prior authorization request.",
+        "properties": {
+          "events": {
+            "description": "Chronological (`occurred_at ASC, id ASC`) compliance audit timeline.",
+            "items": {
+              "$ref": "#/components/schemas/AdminAuditEventView"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "request_id": {
+            "description": "Target prior authorization request UUID.",
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "events"
+        ],
+        "title": "AdminRequestAuditTrailResponse",
+        "type": "object"
+      },
+      "AdminRequestListResponse": {
+        "description": "Paginated global list of prior authorization requests for Ops Admins.",
+        "properties": {
+          "items": {
+            "description": "Matching prior auth requests.",
+            "items": {
+              "$ref": "#/components/schemas/AdminRequestView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta",
+            "description": "Pagination metadata envelope."
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "AdminRequestListResponse",
+        "type": "object"
+      },
+      "AdminRequestView": {
+        "description": "Full operational request view for Ops Admins across all practices and members.",
+        "properties": {
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC assignment timestamp.",
+            "title": "Assigned At"
+          },
+          "assigned_reviewer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Currently assigned reviewer user UUID.",
+            "title": "Assigned Reviewer Id"
+          },
+          "clinical_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Immutable clinical narrative.",
+            "title": "Clinical Note"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/AdminCoverageSnapshotView",
+            "description": "Snapshotted coverage policy."
+          },
+          "created_at": {
+            "description": "UTC submission timestamp.",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC decision timestamp.",
+            "title": "Decided At"
+          },
+          "decided_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reviewer user UUID who finalized the decision.",
+            "title": "Decided By User Id"
+          },
+          "decision_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Internal decision summary.",
+            "title": "Decision Summary"
+          },
+          "diagnosis_code": {
+            "description": "Normalized ICD-10-CM primary diagnosis code.",
+            "title": "Diagnosis Code",
+            "type": "string"
+          },
+          "id": {
+            "description": "Unique prior authorization request identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "member_id": {
+            "description": "Member UUID.",
+            "format": "uuid",
+            "title": "Member Id",
+            "type": "string"
+          },
+          "planned_date_of_service": {
+            "description": "Scheduled service date.",
+            "format": "date",
+            "title": "Planned Date Of Service",
+            "type": "string"
+          },
+          "practice_id": {
+            "description": "Submitting practice UUID.",
+            "format": "uuid",
+            "title": "Practice Id",
+            "type": "string"
+          },
+          "procedures": {
+            "description": "Complete procedure lines.",
+            "items": {
+              "$ref": "#/components/schemas/AdminProcedureView"
+            },
+            "title": "Procedures",
+            "type": "array"
+          },
+          "request_number": {
+            "description": "Human-readable reference (e.g., PA-2026-000001).",
+            "title": "Request Number",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus",
+            "description": "Current request lifecycle status."
+          },
+          "submission_timezone": {
+            "description": "Effective submission IANA timezone.",
+            "title": "Submission Timezone",
+            "type": "string"
+          },
+          "submitted_by_user_id": {
+            "description": "Provider staff user UUID who submitted this request.",
+            "format": "uuid",
+            "title": "Submitted By User Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "UTC last-updated timestamp.",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "description": "Monotonic state revision counter.",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "request_number",
+          "member_id",
+          "practice_id",
+          "submitted_by_user_id",
+          "coverage",
+          "diagnosis_code",
+          "planned_date_of_service",
+          "submission_timezone",
+          "status",
+          "version",
+          "created_at",
+          "updated_at",
+          "procedures"
+        ],
+        "title": "AdminRequestView",
+        "type": "object"
+      },
+      "AdminReviewerWorkloadItemView": {
+        "description": "Open `in_review` request count for one active reviewer (including 0-load reviewers).",
+        "properties": {
+          "clinical_credential": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalCredential"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reviewer clinical licensure (`nurse` or `physician`)."
+          },
+          "display_name": {
+            "description": "Reviewer display name.",
+            "title": "Display Name",
+            "type": "string"
+          },
+          "oldest_assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC assignment timestamp of this reviewer's oldest open request, or null.",
+            "title": "Oldest Assigned At"
+          },
+          "open_request_count": {
+            "description": "Count of requests currently assigned to this reviewer in `in_review` status.",
+            "minimum": 0.0,
+            "title": "Open Request Count",
+            "type": "integer"
+          },
+          "reviewer_id": {
+            "description": "Active reviewer user UUID.",
+            "format": "uuid",
+            "title": "Reviewer Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reviewer_id",
+          "display_name",
+          "open_request_count"
+        ],
+        "title": "AdminReviewerWorkloadItemView",
+        "type": "object"
+      },
+      "AdminReviewerWorkloadResponse": {
+        "description": "Real-time reviewer open workload summary plus unassigned review queue depth (Section 8.2).",
+        "examples": [
+          {
+            "reviewers": [
+              {
+                "clinical_credential": "nurse",
+                "display_name": "Synthetic Nurse Jordan Taylor, RN",
+                "oldest_assigned_at": "2026-11-25T13:10:00Z",
+                "open_request_count": 3,
+                "reviewer_id": "9f2a1b3c-4d5e-5f6a-8b7c-1d2e3f4a5b6c"
+              },
+              {
+                "clinical_credential": "physician",
+                "display_name": "Synthetic Dr. Marcus Chen, MD",
+                "open_request_count": 0,
+                "reviewer_id": "3c4d5e6f-7a8b-5c9d-0e1f-2a3b4c5d6e7f"
+              }
+            ],
+            "unassigned_queue_count": 4
+          }
+        ],
+        "properties": {
+          "reviewers": {
+            "description": "All active reviewers sorted by open request count descending.",
+            "items": {
+              "$ref": "#/components/schemas/AdminReviewerWorkloadItemView"
+            },
+            "title": "Reviewers",
+            "type": "array"
+          },
+          "unassigned_queue_count": {
+            "description": "Total unassigned (`submitted`) requests currently waiting in the queue.",
+            "minimum": 0.0,
+            "title": "Unassigned Queue Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reviewers",
+          "unassigned_queue_count"
+        ],
+        "title": "AdminReviewerWorkloadResponse",
+        "type": "object"
+      },
+      "AdminSubmissionAttemptErrorItem": {
+        "description": "Sanitized zero-PHI error pointer stored on a submission attempt diagnostic row.",
+        "properties": {
+          "code": {
+            "description": "Stable machine-readable error code.",
+            "title": "Code",
+            "type": "string"
+          },
+          "pointer": {
+            "description": "RFC 6901 JSON Pointer to the offending field.",
+            "title": "Pointer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "pointer"
+        ],
+        "title": "AdminSubmissionAttemptErrorItem",
+        "type": "object"
+      },
+      "AdminSubmissionAttemptListResponse": {
+        "description": "Paginated support desk search results over `submission_attempts`.",
+        "properties": {
+          "items": {
+            "description": "Matching zero-PHI submission attempt diagnostic records.",
+            "items": {
+              "$ref": "#/components/schemas/AdminSubmissionAttemptView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta",
+            "description": "Pagination metadata envelope."
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "AdminSubmissionAttemptListResponse",
+        "type": "object"
+      },
+      "AdminSubmissionAttemptView": {
+        "description": "Zero-PHI support desk telemetry record for a provider submission attempt.",
+        "examples": [
+          {
+            "actor_user_id": "4e11920c-8b3d-5c77-a28f-0123456789ab",
+            "correlation_id": "partner-retry-20261125-001",
+            "created_at": "2026-11-25T14:05:12Z",
+            "error_summary": [
+              {
+                "code": "DOS_IN_PAST",
+                "pointer": "/planned_date_of_service"
+              },
+              {
+                "code": "UNITS_EXCEED_THRESHOLD",
+                "pointer": "/procedures/0/units"
+              }
+            ],
+            "http_status": 422,
+            "id": "55555555-6666-4777-8888-999999999999",
+            "idempotency_key": "idem-20261125-001",
+            "member_id_attempted": "2d3d18d6-9c2d-52d7-9b61-5c5ef772f61b",
+            "outcome": "rejected_validation",
+            "planned_date_of_service": "2026-11-24",
+            "practice_id": "2c852586-983b-563a-b7c1-8e7b1b3a0542"
+          }
+        ],
+        "properties": {
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Resolved caller user UUID.",
+            "title": "Actor User Id"
+          },
+          "correlation_id": {
+            "description": "`X-Request-ID` echoed to the caller.",
+            "title": "Correlation Id",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "UTC timestamp when the attempt was recorded.",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Created prior auth request UUID when `outcome == 'accepted'`.",
+            "title": "Created Request Id"
+          },
+          "error_summary": {
+            "description": "Strictly sanitized `{code, pointer}` entries (zero PHI or raw inputs).",
+            "items": {
+              "$ref": "#/components/schemas/AdminSubmissionAttemptErrorItem"
+            },
+            "title": "Error Summary",
+            "type": "array"
+          },
+          "http_status": {
+            "description": "HTTP status returned to the caller.",
+            "maximum": 599.0,
+            "minimum": 100.0,
+            "title": "Http Status",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Submission attempt diagnostic UUID.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inbound `Idempotency-Key` header, when provided.",
+            "title": "Idempotency Key"
+          },
+          "member_id_attempted": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Member UUID supplied in payload, when syntactically parseable.",
+            "title": "Member Id Attempted"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SubmissionOutcome",
+            "description": "Categorized submission outcome."
+          },
+          "planned_date_of_service": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Planned DOS supplied in payload, when syntactically parseable.",
+            "title": "Planned Date Of Service"
+          },
+          "practice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Resolved practice UUID if known.",
+            "title": "Practice Id"
+          }
+        },
+        "required": [
+          "id",
+          "correlation_id",
+          "outcome",
+          "http_status",
+          "error_summary",
+          "created_at"
+        ],
+        "title": "AdminSubmissionAttemptView",
+        "type": "object"
+      },
+      "AuditAction": {
+        "description": "Immutable compliance event actions logged to audit_events (HIPAA 164.312(b)).",
+        "enum": [
+          "request.submitted",
+          "request.claimed",
+          "request.reassigned",
+          "request.unassigned",
+          "request.decided",
+          "request.viewed",
+          "request.list_viewed",
+          "audit_trail.viewed",
+          "submission_attempts.viewed",
+          "authz.denied"
+        ],
+        "title": "AuditAction",
+        "type": "string"
+      },
+      "AuditorAuditEventListResponse": {
+        "description": "Paginated compliance audit event search response (Auditor projection).",
+        "properties": {
+          "items": {
+            "description": "Matching audit events.",
+            "items": {
+              "$ref": "#/components/schemas/AuditorAuditEventView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta",
+            "description": "Pagination metadata envelope."
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "AuditorAuditEventListResponse",
+        "type": "object"
+      },
+      "AuditorAuditEventView": {
+        "description": "Read-only projection of an immutable compliance audit ledger entry.",
+        "properties": {
+          "action": {
+            "description": "Audit action identifier.",
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_role": {
+            "description": "Canonical role snapshotted at event time.",
+            "title": "Actor Role",
+            "type": "string"
+          },
+          "actor_user_id": {
+            "description": "Actor user UUID.",
+            "format": "uuid",
+            "title": "Actor User Id",
+            "type": "string"
+          },
+          "correlation_id": {
+            "description": "End-to-end `X-Request-ID` correlation token.",
+            "title": "Correlation Id",
+            "type": "string"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Target entity UUID (null for lists).",
+            "title": "Entity Id"
+          },
+          "entity_type": {
+            "description": "Audited entity type.",
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "event_uuid": {
+            "description": "Globally unique event UUID.",
+            "format": "uuid",
+            "title": "Event Uuid",
+            "type": "string"
+          },
+          "id": {
+            "description": "Strictly monotonic database identity sequence ID.",
+            "minimum": 1.0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "description": "Zero-PHI compliance metadata.",
+            "title": "Metadata",
+            "type": "object"
+          },
+          "new_state": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zero-PHI state snapshot after mutation.",
+            "title": "New State"
+          },
+          "occurred_at": {
+            "description": "UTC timestamp when the event occurred.",
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "previous_state": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zero-PHI state snapshot prior to mutation.",
+            "title": "Previous State"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Associated request UUID, if any.",
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "id",
+          "event_uuid",
+          "occurred_at",
+          "correlation_id",
+          "actor_user_id",
+          "actor_role",
+          "action",
+          "entity_type",
+          "metadata"
+        ],
+        "title": "AuditorAuditEventView",
+        "type": "object"
+      },
+      "AuditorCoverageSnapshotView": {
+        "description": "Coverage policy snapshot exposed to compliance auditors.",
+        "properties": {
+          "coverage_policy_id": {
+            "description": "Snapshotted coverage policy UUID.",
+            "format": "uuid",
+            "title": "Coverage Policy Id",
+            "type": "string"
+          },
+          "effective_from": {
+            "description": "Inclusive coverage start date.",
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inclusive coverage end date.",
+            "title": "Effective To"
+          },
+          "plan_code": {
+            "description": "Health plan code.",
+            "title": "Plan Code",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CoverageStatus",
+            "description": "Coverage policy status."
+          }
+        },
+        "required": [
+          "coverage_policy_id",
+          "plan_code",
+          "status",
+          "effective_from"
+        ],
+        "title": "AuditorCoverageSnapshotView",
+        "type": "object"
+      },
+      "AuditorProcedureView": {
+        "description": "Compliance-complete procedure projection for read-only auditors.",
+        "properties": {
+          "code_system": {
+            "$ref": "#/components/schemas/CodeSystem",
+            "description": "Procedure coding system (`CPT` or `HCPCS`)."
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC timestamp when this procedure was decided.",
+            "title": "Decided At"
+          },
+          "decided_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reviewer user UUID attributed with this procedure decision.",
+            "title": "Decided By User Id"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ProcedureDecision",
+            "description": "Per-procedure review outcome."
+          },
+          "denial_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Official denial explanation.",
+            "title": "Denial Reason"
+          },
+          "denial_reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Structured denial code.",
+            "title": "Denial Reason Code"
+          },
+          "high_units_flagged": {
+            "description": "True when >30 units override was flagged.",
+            "title": "High Units Flagged",
+            "type": "boolean"
+          },
+          "high_units_justification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Provider justification for >30 units.",
+            "title": "High Units Justification"
+          },
+          "id": {
+            "description": "Unique procedure line identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "internal_reviewer_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Internal UM reviewer notes preserved for compliance review.",
+            "title": "Internal Reviewer Notes"
+          },
+          "line_number": {
+            "description": "1-based display line order.",
+            "minimum": 1.0,
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "procedure_code": {
+            "description": "Normalized uppercase CPT or HCPCS code.",
+            "title": "Procedure Code",
+            "type": "string"
+          },
+          "units": {
+            "description": "Requested service unit count.",
+            "minimum": 1.0,
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "line_number",
+          "code_system",
+          "procedure_code",
+          "units",
+          "high_units_flagged",
+          "decision"
+        ],
+        "title": "AuditorProcedureView",
+        "type": "object"
+      },
+      "AuditorRequestAuditTrailResponse": {
+        "description": "Chronological immutable audit trail for one request (Auditor projection).",
+        "properties": {
+          "events": {
+            "description": "Chronological (`occurred_at ASC, id ASC`) compliance audit timeline.",
+            "items": {
+              "$ref": "#/components/schemas/AuditorAuditEventView"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "request_id": {
+            "description": "Target prior authorization request UUID.",
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "events"
+        ],
+        "title": "AuditorRequestAuditTrailResponse",
+        "type": "object"
+      },
+      "AuditorRequestListResponse": {
+        "description": "Paginated read-only list of prior authorization requests for compliance auditors.",
+        "properties": {
+          "items": {
+            "description": "Matching prior auth requests.",
+            "items": {
+              "$ref": "#/components/schemas/AuditorRequestView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta",
+            "description": "Pagination metadata envelope."
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "AuditorRequestListResponse",
+        "type": "object"
+      },
+      "AuditorRequestView": {
+        "description": "Read-only compliance projection of a prior authorization request.",
+        "properties": {
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC assignment timestamp.",
+            "title": "Assigned At"
+          },
+          "assigned_reviewer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Assigned reviewer user UUID.",
+            "title": "Assigned Reviewer Id"
+          },
+          "clinical_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Immutable clinical narrative.",
+            "title": "Clinical Note"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/AuditorCoverageSnapshotView",
+            "description": "Snapshotted coverage policy."
+          },
+          "created_at": {
+            "description": "UTC submission timestamp.",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC decision timestamp.",
+            "title": "Decided At"
+          },
+          "decided_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reviewer user UUID attributed with the final decision.",
+            "title": "Decided By User Id"
+          },
+          "decision_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Internal decision summary.",
+            "title": "Decision Summary"
+          },
+          "diagnosis_code": {
+            "description": "Normalized ICD-10-CM primary diagnosis code.",
+            "title": "Diagnosis Code",
+            "type": "string"
+          },
+          "id": {
+            "description": "Unique prior authorization request identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "member_id": {
+            "description": "Member UUID.",
+            "format": "uuid",
+            "title": "Member Id",
+            "type": "string"
+          },
+          "planned_date_of_service": {
+            "description": "Scheduled service date.",
+            "format": "date",
+            "title": "Planned Date Of Service",
+            "type": "string"
+          },
+          "practice_id": {
+            "description": "Submitting practice UUID.",
+            "format": "uuid",
+            "title": "Practice Id",
+            "type": "string"
+          },
+          "procedures": {
+            "description": "Complete procedure lines.",
+            "items": {
+              "$ref": "#/components/schemas/AuditorProcedureView"
+            },
+            "title": "Procedures",
+            "type": "array"
+          },
+          "request_number": {
+            "description": "Human-readable reference.",
+            "title": "Request Number",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus",
+            "description": "Current request lifecycle status."
+          },
+          "submission_timezone": {
+            "description": "Effective submission IANA timezone.",
+            "title": "Submission Timezone",
+            "type": "string"
+          },
+          "submitted_by_user_id": {
+            "description": "Submitting provider staff user UUID.",
+            "format": "uuid",
+            "title": "Submitted By User Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "UTC last-updated timestamp.",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "description": "Monotonic state revision counter.",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "request_number",
+          "member_id",
+          "practice_id",
+          "submitted_by_user_id",
+          "coverage",
+          "diagnosis_code",
+          "planned_date_of_service",
+          "submission_timezone",
+          "status",
+          "version",
+          "created_at",
+          "updated_at",
+          "procedures"
+        ],
+        "title": "AuditorRequestView",
+        "type": "object"
+      },
+      "ClinicalCredential": {
+        "description": "Clinical licensure held by UM reviewers (D-09).",
+        "enum": [
+          "nurse",
+          "physician"
+        ],
+        "title": "ClinicalCredential",
+        "type": "string"
+      },
+      "CodeSystem": {
+        "description": "Supported medical procedure coding systems (D-12).",
+        "enum": [
+          "CPT",
+          "HCPCS"
+        ],
+        "title": "CodeSystem",
+        "type": "string"
+      },
+      "CoverageStatus": {
+        "description": "Member coverage policy lifecycle states (D-08).",
+        "enum": [
+          "active",
+          "terminated",
+          "suspended"
+        ],
+        "title": "CoverageStatus",
+        "type": "string"
+      },
+      "HealthLiveResponse": {
+        "description": "Liveness probe response.",
+        "properties": {
+          "status": {
+            "description": "Process liveness indicator.",
+            "examples": [
+              "ok"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "HealthLiveResponse",
+        "type": "object"
+      },
+      "HealthReadyResponse": {
+        "description": "Readiness probe response confirming PostgreSQL connectivity.",
+        "properties": {
+          "status": {
+            "description": "Service readiness indicator.",
+            "examples": [
+              "ready"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "HealthReadyResponse",
+        "type": "object"
+      },
+      "MemberProcedureView": {
+        "description": "Member-safe projection of a single requested procedure and its decision status only.",
+        "examples": [
+          {
+            "code_system": "CPT",
+            "decision": "approved",
+            "id": "11111111-2222-4333-8444-555555555551",
+            "line_number": 1,
+            "procedure_code": "27447",
+            "units": 1
+          }
+        ],
+        "properties": {
+          "code_system": {
+            "$ref": "#/components/schemas/CodeSystem",
+            "description": "Procedure coding system (`CPT` or `HCPCS`)."
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ProcedureDecision",
+            "description": "Per-procedure review outcome (`pending`, `approved`, or `denied`)."
+          },
+          "id": {
+            "description": "Unique procedure line identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "line_number": {
+            "description": "1-based display line order on the request.",
+            "minimum": 1.0,
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "procedure_code": {
+            "description": "Normalized uppercase CPT or HCPCS code.",
+            "title": "Procedure Code",
+            "type": "string"
+          },
+          "units": {
+            "description": "Requested service unit count.",
+            "minimum": 1.0,
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "line_number",
+          "code_system",
+          "procedure_code",
+          "units",
+          "decision"
+        ],
+        "title": "MemberProcedureView",
+        "type": "object"
+      },
+      "MemberRequestListResponse": {
+        "description": "Paginated list of prior authorization requests visible to the authenticated member.",
+        "properties": {
+          "items": {
+            "description": "Member-scoped prior auth requests.",
+            "items": {
+              "$ref": "#/components/schemas/MemberRequestView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta",
+            "description": "Pagination metadata envelope."
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "MemberRequestListResponse",
+        "type": "object"
+      },
+      "MemberRequestView": {
+        "description": "Member-safe projection of a prior authorization request (no clinical notes or reasoning).",
+        "examples": [
+          {
+            "created_at": "2026-11-25T14:00:00Z",
+            "decided_at": "2026-11-25T15:30:00Z",
+            "diagnosis_code": "M17.11",
+            "id": "a1b2c3d4-e5f6-4890-abcd-ef1234567890",
+            "planned_date_of_service": "2026-12-10",
+            "procedures": [
+              {
+                "code_system": "CPT",
+                "decision": "approved",
+                "id": "11111111-2222-4333-8444-555555555551",
+                "line_number": 1,
+                "procedure_code": "27447",
+                "units": 1
+              },
+              {
+                "code_system": "HCPCS",
+                "decision": "denied",
+                "id": "11111111-2222-4333-8444-555555555552",
+                "line_number": 2,
+                "procedure_code": "J1745",
+                "units": 35
+              }
+            ],
+            "request_number": "PA-2026-000001",
+            "status": "partially_approved"
+          }
+        ],
+        "properties": {
+          "created_at": {
+            "description": "UTC timestamp when the request was submitted.",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC timestamp when the final decision was recorded, or null if open.",
+            "title": "Decided At"
+          },
+          "diagnosis_code": {
+            "description": "Normalized ICD-10-CM primary diagnosis code.",
+            "title": "Diagnosis Code",
+            "type": "string"
+          },
+          "id": {
+            "description": "Unique prior authorization request identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "planned_date_of_service": {
+            "description": "Scheduled calendar date of service.",
+            "format": "date",
+            "title": "Planned Date Of Service",
+            "type": "string"
+          },
+          "procedures": {
+            "description": "Requested procedures and their individual approval outcomes.",
+            "items": {
+              "$ref": "#/components/schemas/MemberProcedureView"
+            },
+            "title": "Procedures",
+            "type": "array"
+          },
+          "request_number": {
+            "description": "Human-readable reference (e.g., PA-2026-000001).",
+            "title": "Request Number",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus",
+            "description": "Current request lifecycle status."
+          }
+        },
+        "required": [
+          "id",
+          "request_number",
+          "status",
+          "diagnosis_code",
+          "planned_date_of_service",
+          "created_at",
+          "procedures"
+        ],
+        "title": "MemberRequestView",
+        "type": "object"
+      },
+      "OutboxStatus": {
+        "description": "Transactional outbox delivery states for partner webhooks.",
+        "enum": [
+          "pending",
+          "delivered",
+          "dead_letter"
+        ],
+        "title": "OutboxStatus",
+        "type": "string"
+      },
+      "PageMeta": {
+        "description": "Standard pagination metadata envelope shared across list endpoints.",
+        "examples": [
+          {
+            "has_more": true,
+            "limit": 20,
+            "offset": 0,
+            "total": 42
+          }
+        ],
+        "properties": {
+          "has_more": {
+            "description": "True when additional matching records exist past `offset + len(items)`.",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "limit": {
+            "description": "Maximum number of records requested in this page.",
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "description": "Zero-based index of the first returned record.",
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Total number of matching records across all pages.",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "has_more"
+        ],
+        "title": "PageMeta",
+        "type": "object"
+      },
+      "ProblemDetails": {
+        "description": "RFC 9457 application/problem+json response body.",
+        "properties": {
+          "correlation_id": {
+            "description": "End-to-end X-Request-ID correlation identifier for support lookup.",
+            "title": "Correlation Id",
+            "type": "string"
+          },
+          "detail": {
+            "description": "Human-readable explanation for this occurrence.",
+            "title": "Detail",
+            "type": "string"
+          },
+          "errors": {
+            "description": "Complete list of structured field/rule errors (non-short-circuiting).",
+            "items": {
+              "$ref": "#/components/schemas/ProblemErrorItem"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "instance": {
+            "description": "Request path where the problem occurred.",
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "description": "HTTP status code for this occurrence.",
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "description": "Short, human-readable summary of the problem.",
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "description": "URI reference identifying the problem type.",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "correlation_id"
+        ],
+        "title": "ProblemDetails",
+        "type": "object"
+      },
+      "ProblemErrorItem": {
+        "description": "Single actionable error entry inside an RFC 9457 Problem Details payload.",
+        "properties": {
+          "code": {
+            "description": "Stable machine-readable error code.",
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "description": "Human-readable explanation without leaking raw PHI.",
+            "title": "Detail",
+            "type": "string"
+          },
+          "pointer": {
+            "description": "RFC 6901 JSON Pointer identifying the offending field (or empty string).",
+            "title": "Pointer",
+            "type": "string"
+          },
+          "remediation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Concrete step the caller can take to fix this issue.",
+            "title": "Remediation"
+          }
+        },
+        "required": [
+          "code",
+          "pointer",
+          "detail"
+        ],
+        "title": "ProblemErrorItem",
+        "type": "object"
+      },
+      "ProcedureDecision": {
+        "description": "Per-procedure clinical review outcome.",
+        "enum": [
+          "pending",
+          "approved",
+          "denied"
+        ],
+        "title": "ProcedureDecision",
+        "type": "string"
+      },
+      "ProcedureDecisionItemIn": {
+        "additionalProperties": false,
+        "description": "Single per-procedure clinical decision inside an atomic whole-request decision payload.",
+        "examples": [
+          {
+            "decision": "approved",
+            "internal_reviewer_notes": "Meets InterQual total knee arthroplasty criteria.",
+            "procedure_id": "11111111-2222-4333-8444-555555555551"
+          },
+          {
+            "decision": "denied",
+            "denial_reason": "Step therapy documentation for preferred first-line therapy is missing.",
+            "denial_reason_code": "CLINICAL_CRITERIA_NOT_MET",
+            "internal_reviewer_notes": "Confirmed no prior DMARD trial noted in chart.",
+            "procedure_id": "11111111-2222-4333-8444-555555555552"
+          }
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/ProcedureDecision",
+            "description": "Final procedure outcome (`approved` or `denied`)."
+          },
+          "denial_reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mandatory non-empty denial explanation when `decision == 'denied'`; must be omitted or null when `decision == 'approved'`.",
+            "title": "Denial Reason"
+          },
+          "denial_reason_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional structured denial code when `decision == 'denied'`.",
+            "title": "Denial Reason Code"
+          },
+          "internal_reviewer_notes": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional internal UM notes (strictly hidden from Members and Offices).",
+            "title": "Internal Reviewer Notes"
+          },
+          "procedure_id": {
+            "description": "Procedure UUID belonging to this request.",
+            "format": "uuid",
+            "title": "Procedure Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "procedure_id",
+          "decision"
+        ],
+        "title": "ProcedureDecisionItemIn",
+        "type": "object"
+      },
+      "ProviderProcedureView": {
+        "description": "Provider-safe projection of a procedure line (includes official denial reasons, no notes).",
+        "examples": [
+          {
+            "code_system": "HCPCS",
+            "decided_at": "2026-11-25T15:30:00Z",
+            "decision": "denied",
+            "denial_reason": "Step therapy prerequisite documentation is missing for requested agent.",
+            "denial_reason_code": "CLINICAL_CRITERIA_NOT_MET",
+            "high_units_flagged": true,
+            "high_units_justification": "Weight-based biologic dosing verified at 35 billing units.",
+            "id": "11111111-2222-4333-8444-555555555552",
+            "line_number": 2,
+            "procedure_code": "J1745",
+            "units": 35
+          }
+        ],
+        "properties": {
+          "code_system": {
+            "$ref": "#/components/schemas/CodeSystem",
+            "description": "Procedure coding system (`CPT` or `HCPCS`)."
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC timestamp when this procedure was decided, or null if pending.",
+            "title": "Decided At"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ProcedureDecision",
+            "description": "Per-procedure review decision."
+          },
+          "denial_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Official denial explanation communicated to the provider office.",
+            "title": "Denial Reason"
+          },
+          "denial_reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional structured denial reason code when `decision == 'denied'`.",
+            "title": "Denial Reason Code"
+          },
+          "high_units_flagged": {
+            "description": "True when units exceeded the 30-unit threshold with explicit justification.",
+            "title": "High Units Flagged",
+            "type": "boolean"
+          },
+          "high_units_justification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Practice-submitted clinical justification for >30 units, when applicable.",
+            "title": "High Units Justification"
+          },
+          "id": {
+            "description": "Unique procedure line identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "line_number": {
+            "description": "1-based display line order.",
+            "minimum": 1.0,
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "procedure_code": {
+            "description": "Normalized uppercase CPT or HCPCS code.",
+            "title": "Procedure Code",
+            "type": "string"
+          },
+          "units": {
+            "description": "Requested service unit count.",
+            "minimum": 1.0,
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "line_number",
+          "code_system",
+          "procedure_code",
+          "units",
+          "high_units_flagged",
+          "decision"
+        ],
+        "title": "ProviderProcedureView",
+        "type": "object"
+      },
+      "ProviderRequestListResponse": {
+        "description": "Paginated list of prior authorization requests submitted by the caller's practice(s).",
+        "properties": {
+          "items": {
+            "description": "Practice-scoped prior authorization requests.",
+            "items": {
+              "$ref": "#/components/schemas/ProviderRequestView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta",
+            "description": "Pagination metadata envelope."
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "ProviderRequestListResponse",
+        "type": "object"
+      },
+      "ProviderRequestView": {
+        "description": "Provider-safe projection of a practice's prior authorization request (D-01, D-14).\n\nStrictly excludes `internal_reviewer_notes`, `decision_summary`, `assigned_reviewer_id`,\nand `decided_by_user_id`.",
+        "examples": [
+          {
+            "clinical_note": "Synthetic clinical summary: progressive right knee osteoarthritis refractory to conservative therapy.",
+            "created_at": "2026-11-25T14:00:00Z",
+            "diagnosis_code": "M17.11",
+            "id": "a1b2c3d4-e5f6-4890-abcd-ef1234567890",
+            "member_id": "2d3d18d6-9c2d-52d7-9b61-5c5ef772f61b",
+            "planned_date_of_service": "2026-12-10",
+            "practice_id": "2c852586-983b-563a-b7c1-8e7b1b3a0542",
+            "procedures": [
+              {
+                "code_system": "CPT",
+                "decision": "pending",
+                "high_units_flagged": false,
+                "id": "11111111-2222-4333-8444-555555555551",
+                "line_number": 1,
+                "procedure_code": "27447",
+                "units": 1
+              }
+            ],
+            "request_number": "PA-2026-000001",
+            "status": "submitted",
+            "submission_timezone": "America/New_York",
+            "updated_at": "2026-11-25T14:00:00Z"
+          }
+        ],
+        "properties": {
+          "clinical_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Immutable clinical narrative submitted by the provider office.",
+            "title": "Clinical Note"
+          },
+          "created_at": {
+            "description": "UTC timestamp when the request was submitted.",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC timestamp when the final decision was recorded, or null if open.",
+            "title": "Decided At"
+          },
+          "diagnosis_code": {
+            "description": "Normalized ICD-10-CM primary diagnosis code.",
+            "title": "Diagnosis Code",
+            "type": "string"
+          },
+          "id": {
+            "description": "Unique prior authorization request identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "member_id": {
+            "description": "Member UUID for whom authorization was requested.",
+            "format": "uuid",
+            "title": "Member Id",
+            "type": "string"
+          },
+          "planned_date_of_service": {
+            "description": "Scheduled calendar date of service.",
+            "format": "date",
+            "title": "Planned Date Of Service",
+            "type": "string"
+          },
+          "practice_id": {
+            "description": "Submitting provider practice UUID.",
+            "format": "uuid",
+            "title": "Practice Id",
+            "type": "string"
+          },
+          "procedures": {
+            "description": "Requested procedure lines with their official decisions and denial reasons.",
+            "items": {
+              "$ref": "#/components/schemas/ProviderProcedureView"
+            },
+            "title": "Procedures",
+            "type": "array"
+          },
+          "request_number": {
+            "description": "Human-readable reference (e.g., PA-2026-000001).",
+            "title": "Request Number",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus",
+            "description": "Current request lifecycle status."
+          },
+          "submission_timezone": {
+            "description": "Effective IANA timezone used to validate `planned_date_of_service`.",
+            "title": "Submission Timezone",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "UTC timestamp of the latest state transition.",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "request_number",
+          "member_id",
+          "practice_id",
+          "diagnosis_code",
+          "planned_date_of_service",
+          "submission_timezone",
+          "status",
+          "created_at",
+          "updated_at",
+          "procedures"
+        ],
+        "title": "ProviderRequestView",
+        "type": "object"
+      },
+      "ReassignRequestIn": {
+        "additionalProperties": false,
+        "description": "Ops Admin payload to reassign, direct-assign, or unassign a non-terminal request (D-09).",
+        "examples": [
+          {
+            "reason": "Assigned nurse OOO; reassigned for physician specialty review.",
+            "target_reviewer_id": "3c4d5e6f-7a8b-5c9d-0e1f-2a3b4c5d6e7f"
+          },
+          {
+            "reason": "Returning request to unassigned queue during shift handoff."
+          }
+        ],
+        "properties": {
+          "reason": {
+            "description": "Mandatory operational reason persisted to `audit_events`.",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "target_reviewer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Active reviewer user UUID to assign/reassign to, or `null` to unassign an `in_review` request back to the `submitted` queue.",
+            "title": "Target Reviewer Id"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ReassignRequestIn",
+        "type": "object"
+      },
+      "RequestStatus": {
+        "description": "5-state prior authorization request lifecycle (D-05).",
+        "enum": [
+          "submitted",
+          "in_review",
+          "approved",
+          "partially_approved",
+          "denied"
+        ],
+        "title": "RequestStatus",
+        "type": "string"
+      },
+      "ReviewerCoverageSnapshotView": {
+        "description": "Snapshotted coverage policy verified active on planned_date_of_service at submission.",
+        "properties": {
+          "coverage_policy_id": {
+            "description": "Snapshotted coverage policy UUID.",
+            "format": "uuid",
+            "title": "Coverage Policy Id",
+            "type": "string"
+          },
+          "effective_from": {
+            "description": "Inclusive coverage start date.",
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inclusive coverage end date, or null if open-ended.",
+            "title": "Effective To"
+          },
+          "plan_code": {
+            "description": "Health plan code (e.g., OXB-PPO-GOLD-2026).",
+            "title": "Plan Code",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CoverageStatus",
+            "description": "Coverage policy status."
+          }
+        },
+        "required": [
+          "coverage_policy_id",
+          "plan_code",
+          "status",
+          "effective_from"
+        ],
+        "title": "ReviewerCoverageSnapshotView",
+        "type": "object"
+      },
+      "ReviewerProcedureView": {
+        "description": "Full clinical procedure projection visible to the assigned/deciding reviewer.",
+        "properties": {
+          "code_system": {
+            "$ref": "#/components/schemas/CodeSystem",
+            "description": "Procedure coding system (`CPT` or `HCPCS`)."
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC timestamp when this procedure was decided.",
+            "title": "Decided At"
+          },
+          "decided_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reviewer user UUID attributed with this procedure decision.",
+            "title": "Decided By User Id"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ProcedureDecision",
+            "description": "Per-procedure review outcome."
+          },
+          "denial_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Official denial explanation communicated to the provider office.",
+            "title": "Denial Reason"
+          },
+          "denial_reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Structured denial reason code when denied.",
+            "title": "Denial Reason Code"
+          },
+          "high_units_flagged": {
+            "description": "True if units exceeded the 30-unit threshold.",
+            "title": "High Units Flagged",
+            "type": "boolean"
+          },
+          "high_units_justification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Provider justification for >30 units, when flagged.",
+            "title": "High Units Justification"
+          },
+          "id": {
+            "description": "Unique procedure line identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "internal_reviewer_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Internal UM notes (strictly hidden from Members and Provider Offices).",
+            "title": "Internal Reviewer Notes"
+          },
+          "line_number": {
+            "description": "1-based display line order.",
+            "minimum": 1.0,
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "procedure_code": {
+            "description": "Normalized uppercase CPT or HCPCS code.",
+            "title": "Procedure Code",
+            "type": "string"
+          },
+          "units": {
+            "description": "Requested service unit count.",
+            "minimum": 1.0,
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "line_number",
+          "code_system",
+          "procedure_code",
+          "units",
+          "high_units_flagged",
+          "decision"
+        ],
+        "title": "ReviewerProcedureView",
+        "type": "object"
+      },
+      "ReviewerQueueItemView": {
+        "description": "Non-clinical summary projection for the COI-filtered unassigned review queue (D-09).",
+        "examples": [
+          {
+            "created_at": "2026-11-25T14:00:00Z",
+            "high_units_flagged": true,
+            "planned_date_of_service": "2026-12-10",
+            "procedure_count": 2,
+            "request_id": "a1b2c3d4-e5f6-4890-abcd-ef1234567890",
+            "request_number": "PA-2026-000001"
+          }
+        ],
+        "properties": {
+          "created_at": {
+            "description": "UTC submission timestamp (FIFO tie-breaker for identical service dates).",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "high_units_flagged": {
+            "description": "True if any procedure requested >30 units with explicit justification.",
+            "title": "High Units Flagged",
+            "type": "boolean"
+          },
+          "planned_date_of_service": {
+            "description": "Scheduled service date (primary ascending priority key in queue ordering).",
+            "format": "date",
+            "title": "Planned Date Of Service",
+            "type": "string"
+          },
+          "procedure_count": {
+            "description": "Count of procedure lines on the request.",
+            "minimum": 1.0,
+            "title": "Procedure Count",
+            "type": "integer"
+          },
+          "request_id": {
+            "description": "Unique prior authorization request identifier.",
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "request_number": {
+            "description": "Human-readable reference (e.g., PA-2026-000001).",
+            "title": "Request Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "request_number",
+          "planned_date_of_service",
+          "created_at",
+          "procedure_count",
+          "high_units_flagged"
+        ],
+        "title": "ReviewerQueueItemView",
+        "type": "object"
+      },
+      "ReviewerQueueListResponse": {
+        "description": "Paginated non-clinical unassigned queue visible to the authenticated reviewer.",
+        "properties": {
+          "items": {
+            "description": "COI-filtered queue items.",
+            "items": {
+              "$ref": "#/components/schemas/ReviewerQueueItemView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta",
+            "description": "Pagination metadata envelope."
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "ReviewerQueueListResponse",
+        "type": "object"
+      },
+      "ReviewerRequestListResponse": {
+        "description": "Paginated list of requests assigned to or previously decided by the reviewer.",
+        "properties": {
+          "items": {
+            "description": "Reviewer-scoped requests.",
+            "items": {
+              "$ref": "#/components/schemas/ReviewerRequestView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta",
+            "description": "Pagination metadata envelope."
+          }
+        },
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "ReviewerRequestListResponse",
+        "type": "object"
+      },
+      "ReviewerRequestView": {
+        "description": "Full clinical request projection for a reviewer's assigned or decided requests.",
+        "examples": [
+          {
+            "assigned_at": "2026-11-25T14:15:00Z",
+            "assigned_reviewer_id": "9f2a1b3c-4d5e-5f6a-8b7c-1d2e3f4a5b6c",
+            "clinical_note": "Synthetic clinical summary: progressive right knee osteoarthritis.",
+            "coverage": {
+              "coverage_policy_id": "8e1099e7-98b2-5a77-b4db-2cf7d3e3f444",
+              "effective_from": "2025-11-25",
+              "effective_to": "2029-11-24",
+              "plan_code": "OXB-PPO-GOLD-2026",
+              "status": "active"
+            },
+            "created_at": "2026-11-25T14:00:00Z",
+            "diagnosis_code": "M17.11",
+            "id": "a1b2c3d4-e5f6-4890-abcd-ef1234567890",
+            "member_id": "2d3d18d6-9c2d-52d7-9b61-5c5ef772f61b",
+            "planned_date_of_service": "2026-12-10",
+            "practice_id": "2c852586-983b-563a-b7c1-8e7b1b3a0542",
+            "procedures": [
+              {
+                "code_system": "CPT",
+                "decision": "pending",
+                "high_units_flagged": false,
+                "id": "11111111-2222-4333-8444-555555555551",
+                "line_number": 1,
+                "procedure_code": "27447",
+                "units": 1
+              }
+            ],
+            "request_number": "PA-2026-000001",
+            "status": "in_review",
+            "submission_timezone": "America/New_York",
+            "updated_at": "2026-11-25T14:15:00Z",
+            "version": 2
+          }
+        ],
+        "properties": {
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC timestamp of current assignment.",
+            "title": "Assigned At"
+          },
+          "assigned_reviewer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Currently assigned reviewer user UUID.",
+            "title": "Assigned Reviewer Id"
+          },
+          "clinical_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Immutable provider clinical narrative.",
+            "title": "Clinical Note"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ReviewerCoverageSnapshotView",
+            "description": "Coverage policy verified active for `planned_date_of_service`."
+          },
+          "created_at": {
+            "description": "UTC submission timestamp.",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC timestamp of the final decision.",
+            "title": "Decided At"
+          },
+          "decided_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reviewer user UUID attributed with the final decision.",
+            "title": "Decided By User Id"
+          },
+          "decision_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional internal clinical summary recorded at decision time.",
+            "title": "Decision Summary"
+          },
+          "diagnosis_code": {
+            "description": "Normalized ICD-10-CM diagnosis code.",
+            "title": "Diagnosis Code",
+            "type": "string"
+          },
+          "id": {
+            "description": "Unique prior authorization request identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "member_id": {
+            "description": "Member UUID.",
+            "format": "uuid",
+            "title": "Member Id",
+            "type": "string"
+          },
+          "planned_date_of_service": {
+            "description": "Scheduled service date.",
+            "format": "date",
+            "title": "Planned Date Of Service",
+            "type": "string"
+          },
+          "practice_id": {
+            "description": "Submitting practice UUID.",
+            "format": "uuid",
+            "title": "Practice Id",
+            "type": "string"
+          },
+          "procedures": {
+            "description": "Full procedure lines including high-units justifications and internal notes.",
+            "items": {
+              "$ref": "#/components/schemas/ReviewerProcedureView"
+            },
+            "title": "Procedures",
+            "type": "array"
+          },
+          "request_number": {
+            "description": "Human-readable reference.",
+            "title": "Request Number",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus",
+            "description": "Current request lifecycle status."
+          },
+          "submission_timezone": {
+            "description": "Effective submission IANA timezone.",
+            "title": "Submission Timezone",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "UTC last-updated timestamp.",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "description": "Monotonic state revision counter.",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "request_number",
+          "member_id",
+          "practice_id",
+          "coverage",
+          "diagnosis_code",
+          "planned_date_of_service",
+          "submission_timezone",
+          "status",
+          "version",
+          "created_at",
+          "updated_at",
+          "procedures"
+        ],
+        "title": "ReviewerRequestView",
+        "type": "object"
+      },
+      "SubmissionOutcome": {
+        "description": "Sanitized outcome recorded in submission_attempts for support desk diagnostics.",
+        "enum": [
+          "accepted",
+          "rejected_malformed",
+          "rejected_validation",
+          "rejected_authz",
+          "rejected_conflict",
+          "error_internal"
+        ],
+        "title": "SubmissionOutcome",
+        "type": "string"
+      },
+      "SubmitDecisionIn": {
+        "additionalProperties": false,
+        "description": "Atomic whole-request decision payload deciding every procedure simultaneously (D-05).",
+        "examples": [
+          {
+            "decision_summary": "Primary arthroplasty approved; biologic infusion denied pending step therapy documentation.",
+            "procedures": [
+              {
+                "decision": "approved",
+                "internal_reviewer_notes": "Imaging confirms Kellgren-Lawrence IV.",
+                "procedure_id": "11111111-2222-4333-8444-555555555551"
+              },
+              {
+                "decision": "denied",
+                "denial_reason": "Required step therapy documentation not provided.",
+                "denial_reason_code": "STEP_THERAPY_MISSING",
+                "internal_reviewer_notes": "Provider may resubmit with chart docs.",
+                "procedure_id": "11111111-2222-4333-8444-555555555552"
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "decision_summary": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional internal summary of the whole-request review decision.",
+            "title": "Decision Summary"
+          },
+          "procedures": {
+            "description": "Decisions covering every procedure on the request (all decided together).",
+            "items": {
+              "$ref": "#/components/schemas/ProcedureDecisionItemIn"
+            },
+            "title": "Procedures",
+            "type": "array"
+          }
+        },
+        "required": [
+          "procedures"
+        ],
+        "title": "SubmitDecisionIn",
+        "type": "object"
+      },
+      "SubmitPriorAuthRequestIn": {
+        "additionalProperties": false,
+        "description": "Provider office payload to submit a new prior authorization request.",
+        "examples": [
+          {
+            "clinical_note": "Synthetic clinical summary: progressive right knee osteoarthritis refractory to 12 weeks of physical therapy and NSAIDs.",
+            "diagnosis_code": "M17.11",
+            "member_id": "2d3d18d6-9c2d-52d7-9b61-5c5ef772f61b",
+            "planned_date_of_service": "2026-12-10",
+            "practice_id": "2c852586-983b-563a-b7c1-8e7b1b3a0542",
+            "procedures": [
+              {
+                "code_system": "CPT",
+                "procedure_code": "27447",
+                "units": 1
+              },
+              {
+                "code_system": "HCPCS",
+                "confirm_high_units": true,
+                "high_units_justification": "Weight-based biologic dosing verified at 35 billing units.",
+                "procedure_code": "J1745",
+                "units": 35
+              }
+            ],
+            "service_timezone": "America/New_York"
+          }
+        ],
+        "properties": {
+          "clinical_note": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional clinical narrative supporting medical necessity (max 10,000 chars, immutable post-submission, strictly hidden from Members).",
+            "title": "Clinical Note"
+          },
+          "diagnosis_code": {
+            "description": "Primary ICD-10-CM diagnosis code (`^[A-Z]\\d[A-Z0-9](\\.[A-Z0-9]{1,4})?$`, e.g., `M17.11` or `U07.1`).",
+            "title": "Diagnosis Code",
+            "type": "string"
+          },
+          "member_id": {
+            "description": "Oxbridge synthetic member UUID. Must have an active patient-practice treatment link on the submission date (Gate 2 HIPAA check).",
+            "format": "uuid",
+            "title": "Member Id",
+            "type": "string"
+          },
+          "planned_date_of_service": {
+            "description": "Scheduled service date (`YYYY-MM-DD`). Must fall between local today and local today + 1 calendar year in the effective timezone (D-03).",
+            "format": "date",
+            "title": "Planned Date Of Service",
+            "type": "string"
+          },
+          "practice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Target practice UUID. Optional when the caller is actively linked to exactly one practice; required when linked to multiple practices.",
+            "title": "Practice Id"
+          },
+          "procedures": {
+            "description": "One or more unique CPT/HCPCS procedures requested for this member.",
+            "items": {
+              "$ref": "#/components/schemas/SubmitProcedureIn"
+            },
+            "maxItems": 100,
+            "title": "Procedures",
+            "type": "array"
+          },
+          "service_timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional IANA timezone override (e.g., `Pacific/Honolulu`, `America/New_York`). Defaults to the submitting practice's configured timezone.",
+            "title": "Service Timezone"
+          }
+        },
+        "required": [
+          "member_id",
+          "diagnosis_code",
+          "planned_date_of_service",
+          "procedures"
+        ],
+        "title": "SubmitPriorAuthRequestIn",
+        "type": "object"
+      },
+      "SubmitProcedureIn": {
+        "additionalProperties": false,
+        "description": "Single CPT or HCPCS procedure line inside a prior authorization submission.",
+        "examples": [
+          {
+            "code_system": "CPT",
+            "confirm_high_units": false,
+            "procedure_code": "27447",
+            "units": 1
+          },
+          {
+            "code_system": "HCPCS",
+            "confirm_high_units": true,
+            "high_units_justification": "Weight-based induction dosing (5 mg/kg for 70 kg patient = 350 mg; 35 billing units of 10 mg).",
+            "procedure_code": "J1745",
+            "units": 35
+          }
+        ],
+        "properties": {
+          "code_system": {
+            "$ref": "#/components/schemas/CodeSystem",
+            "description": "Procedure coding system (`CPT` or `HCPCS`)."
+          },
+          "confirm_high_units": {
+            "default": false,
+            "description": "Explicit opt-in acknowledgement required when `units > 30` (D-02).",
+            "title": "Confirm High Units",
+            "type": "boolean"
+          },
+          "high_units_justification": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clinical justification required when `units > 30` (max 1,000 chars, immutable once submitted; never exposed to Members).",
+            "title": "High Units Justification"
+          },
+          "procedure_code": {
+            "description": "CPT (`^\\d{5}$` or `^\\d{4}[FTU]$`) or HCPCS Level II (`^[A-V]\\d{4}$`) code. Whitespace is trimmed and letters normalized to uppercase.",
+            "title": "Procedure Code",
+            "type": "string"
+          },
+          "units": {
+            "description": "Requested unit count (`1..999`). Counts above 30 are rejected as potential typos unless `confirm_high_units=true` and a non-empty `high_units_justification` are given.",
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code_system",
+          "procedure_code",
+          "units"
+        ],
+        "title": "SubmitProcedureIn",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "BearerAuth": {
+        "bearerFormat": "JWT",
+        "description": "Signed Bearer JWT issued by the Oxbridge Identity Service (HS256 locally via `uv run python scripts/mint_token.py --alias <persona>`; JWKS-verified in AWS).",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Oxbridge Health Utilization Management (UM) Prior Authorization API.\n\n## Architecture & Role Isolation\nEvery user persona operates under an isolated `/api/v1/<persona>` namespace backed by granular\n`Permission.*` capabilities and explicit allowlist Pydantic response projections:\n- **Members (`/api/v1/members`)**: Own requests and per-procedure outcomes only (never clinical\n  notes, denial reasons, internal reviewer notes, or reviewer identities).\n- **Provider Offices (`/api/v1/providers`)**: Practice-scoped submissions and reads (own clinical\n  notes and official denial reasons; never internal reviewer notes or reviewer identities).\n- **Reviewers (`/api/v1/reviewers`)**: Non-clinical COI-filtered queue, `SKIP LOCKED` atomic claim,\n  full clinical detail post-claim, and atomic whole-request decisions.\n- **Ops Admins (`/api/v1/admins`)**: Global read, COI-checked reassignment/unassignment, immutable\n  audit trail search, zero-PHI Support Desk submission diagnostics, reviewer workload, and\n  dead-letter webhook replay.\n- **Auditors (`/api/v1/auditors`)**: Strictly read-only compliance seam (zero mutation endpoints).\n\n## Authentication (`Authorization: Bearer <JWT>`)\nAll `/api/v1/*` endpoints require a signed Bearer JWT verified against PostgreSQL (`users.is_active`\nand `claims.role == user.role`). For local development, mint tokens with:\n```bash\nuv run python scripts/mint_token.py --alias provider-maine\n```\n\n## Correlation (`X-Request-ID`) & Support Diagnostics\nPass an optional `X-Request-ID` header matching `^[A-Za-z0-9._-]{1,64}$` (otherwise a UUIDv4 is\ngenerated). Every response echoes `X-Request-ID` and embeds `correlation_id` in RFC 9457 error\nbodies. Every provider submission attempt \u2014 including malformed JSON (`400`), schema failures\n(`422`), Gate 2 linkage denials (`403`), Gate 3 domain errors (`422`), and idempotency conflicts\n(`409`) \u2014 is persisted without PHI for Support Desk lookup.\n\n## Two-Phase Submission Gate & Idempotency\n1. **Gate 1 (Syntax):** Malformed JSON (`400`) or schema violations (`422`).\n2. **Gate 2 (HIPAA Anti-Enumeration):** Verifies an active `patient_practice_links` record on the\n   practice-local date *before* reading `coverage_policies` (`403 PATIENT_NOT_LINKED_TO_PRACTICE`).\n3. **Gate 3 (Full Aggregation):** Evaluates every business rule simultaneously (nationwide DOS\n   timezone window, active coverage on DOS, ICD-10-CM & CPT/HCPCS syntax, duplicate codes, units\n   `1..999` & `>30` override) and returns all actionable errors in one RFC 9457 `422` response.\n\nProvide an optional `Idempotency-Key` header on `POST /api/v1/providers/requests` (24-hour TTL per\npractice; persisted only on `201 Created`). Matching retries return `201` with\n`Idempotent-Replayed: true`; mismatched payloads return `409 Conflict`.\n\n## Partner Webhook Notifications (Transactional Outbox)\nWhen a request reaches a terminal decision (`approved`, `partially_approved`, or `denied`) and the\nsubmitting practice has a `webhook_url`, a HIPAA-safe thin event payload is enqueued in the same\nACID transaction and delivered with HMAC-SHA256 signing:\n- `X-Oxbridge-Event-Id`: `<outbox_uuid>` (idempotent delivery key)\n- `X-Oxbridge-Signature`: `t=<unix_timestamp>,v1=<hex(HMAC-SHA256(secret, f\"{t}.{raw_body}\"))>`\n- Payload contains metadata + `details_url` only (no clinical notes or patient demographics).",
+    "summary": "HIPAA-safe, role-isolated Utilization Management Prior Authorization API.",
+    "title": "Oxbridge Health Prior Authorization API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/admins/audit-events": {
+      "get": {
+        "description": "Searches across the append-only `audit_events` ledger by `request_id`, `actor_user_id`, `action`, `correlation_id`, or `returned_request_id` (GIN JSONB lookup over `request.list_viewed` events so compliance can answer who ever saw a request via list endpoints). Every read writes an `audit_trail.viewed` audit event.",
+        "operationId": "search_audit_events_api_v1_admins_audit_events_get",
+        "parameters": [
+          {
+            "description": "Filter by direct `audit_events.request_id`.",
+            "in": "query",
+            "name": "request_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by direct `audit_events.request_id`.",
+              "title": "Request Id"
+            }
+          },
+          {
+            "description": "Filter by actor user UUID.",
+            "in": "query",
+            "name": "actor_user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by actor user UUID.",
+              "title": "Actor User Id"
+            }
+          },
+          {
+            "description": "Filter by canonical audit action.",
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AuditAction"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by canonical audit action.",
+              "title": "Action"
+            }
+          },
+          {
+            "description": "Filter by `X-Request-ID` correlation identifier.",
+            "in": "query",
+            "name": "correlation_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by `X-Request-ID` correlation identifier.",
+              "title": "Correlation Id"
+            }
+          },
+          {
+            "description": "GIN JSONB lookup matching `request.list_viewed` events whose `metadata.returned_request_ids` array contained this request UUID.",
+            "in": "query",
+            "name": "returned_request_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "GIN JSONB lookup matching `request.list_viewed` events whose `metadata.returned_request_ids` array contained this request UUID.",
+              "title": "Returned Request Id"
+            }
+          },
+          {
+            "description": "Maximum number of audit events to return (1..200).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum number of audit events to return (1..200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Zero-based offset for pagination.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Zero-based offset for pagination.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAuditEventListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Search global immutable compliance audit events",
+        "tags": [
+          "Ops Admins"
+        ]
+      }
+    },
+    "/api/v1/admins/notifications/{outbox_id}/replay": {
+      "post": {
+        "description": "Resets a `dead_letter` outbox row back to `pending` with `attempt_count = 0` and `next_attempt_at = now` so the outbox worker re-dispatches the HMAC-SHA256 signed partner notification (Section 8.1). Returns `409` if the outbox row is not dead-lettered.",
+        "operationId": "replay_notification_api_v1_admins_notifications__outbox_id__replay_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "outbox_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Outbox Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOutboxView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Requested resource does not exist or is outside the caller's tenant boundary."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Notification outbox entry is not in `dead_letter` status."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Replay a dead-lettered partner webhook notification",
+        "tags": [
+          "Ops Admins"
+        ]
+      }
+    },
+    "/api/v1/admins/requests": {
+      "get": {
+        "description": "Unrestricted operational listing across all practices, members, and reviewers with optional filters. Writes a HIPAA `request.list_viewed` audit event.",
+        "operationId": "list_all_requests_api_v1_admins_requests_get",
+        "parameters": [
+          {
+            "description": "Optional filter by request lifecycle status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RequestStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by request lifecycle status.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Optional filter by submitting practice UUID.",
+            "in": "query",
+            "name": "practice_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by submitting practice UUID.",
+              "title": "Practice Id"
+            }
+          },
+          {
+            "description": "Optional filter by member UUID.",
+            "in": "query",
+            "name": "member_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by member UUID.",
+              "title": "Member Id"
+            }
+          },
+          {
+            "description": "Optional filter by assigned reviewer user UUID.",
+            "in": "query",
+            "name": "assigned_reviewer_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by assigned reviewer user UUID.",
+              "title": "Assigned Reviewer Id"
+            }
+          },
+          {
+            "description": "Maximum number of items to return (1..100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Maximum number of items to return (1..100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Zero-based offset for pagination.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Zero-based offset for pagination.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRequestListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List all prior authorization requests across practices",
+        "tags": [
+          "Ops Admins"
+        ]
+      }
+    },
+    "/api/v1/admins/requests/{request_id}": {
+      "get": {
+        "description": "Returns the unrestricted operational view of any prior authorization request, including clinical notes, internal reviewer notes, and attribution. Writes a HIPAA `request.viewed` audit event.",
+        "operationId": "get_admin_request_api_v1_admins_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Requested resource does not exist or is outside the caller's tenant boundary."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get full details of any prior authorization request",
+        "tags": [
+          "Ops Admins"
+        ]
+      }
+    },
+    "/api/v1/admins/requests/{request_id}/audit-events": {
+      "get": {
+        "description": "Returns the complete append-only `audit_events` timeline (`occurred_at ASC, id ASC`) for a single request, answering who submitted, viewed, claimed, reassigned, or decided it and when. Every read writes an `audit_trail.viewed` audit event.",
+        "operationId": "get_request_audit_events_api_v1_admins_requests__request_id__audit_events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRequestAuditTrailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Requested resource does not exist or is outside the caller's tenant boundary."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get chronological compliance audit trail for one request",
+        "tags": [
+          "Ops Admins"
+        ]
+      }
+    },
+    "/api/v1/admins/requests/{request_id}/reassign": {
+      "post": {
+        "description": "Supports three operational transitions on non-terminal requests (D-09):\n- **Reassign (`in_review -> in_review`):** Provide a new active reviewer UUID.\n- **Direct-assign (`submitted -> in_review`):** Provide an active reviewer UUID.\n- **Unassign (`in_review -> submitted`):** Set `target_reviewer_id` to `null`.\n\nAll assignments enforce COI and self-review exclusion (returning `409 REVIEWER_CONFLICT_OF_INTEREST` and auditing `authz.denied` on conflict), require a non-empty `reason`, and reject terminal requests with `409 REQUEST_ALREADY_DECIDED`.",
+        "operationId": "reassign_request_api_v1_admins_requests__request_id__reassign_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReassignRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Malformed JSON request body (RFC 9457 `application/problem+json`)."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Requested resource does not exist or is outside the caller's tenant boundary."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Target reviewer has a Conflict of Interest, request is already decided, or request is already unassigned."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Reassign, direct-assign, or unassign a prior authorization request",
+        "tags": [
+          "Ops Admins"
+        ]
+      }
+    },
+    "/api/v1/admins/reviewers/workload": {
+      "get": {
+        "description": "Returns open `in_review` request counts for every active reviewer (including reviewers with 0 open requests via `LEFT JOIN`) alongside `unassigned_queue_count` (Section 8.2).",
+        "operationId": "get_reviewer_workload_api_v1_admins_reviewers_workload_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminReviewerWorkloadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get real-time reviewer open workload and queue backlog",
+        "tags": [
+          "Ops Admins"
+        ]
+      }
+    },
+    "/api/v1/admins/submission-attempts": {
+      "get": {
+        "description": "Enables Support Desk engineers to diagnose failed provider submissions by `correlation_id` (`X-Request-ID`), `practice_id`, `outcome`, or UTC time window (`from` / `to`) across Gate 1 (`400`/`422`), Gate 2 (`403`), Gate 3 (`422`), conflicts (`409`), and accepted creations (`201`). Error summaries store strictly `{code, pointer}` with zero PHI. Every read writes a `submission_attempts.viewed` audit event.",
+        "operationId": "search_submission_attempts_api_v1_admins_submission_attempts_get",
+        "parameters": [
+          {
+            "description": "Exact `X-Request-ID` correlation identifier reported by the caller.",
+            "in": "query",
+            "name": "correlation_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact `X-Request-ID` correlation identifier reported by the caller.",
+              "title": "Correlation Id"
+            }
+          },
+          {
+            "description": "Filter by submitting practice UUID.",
+            "in": "query",
+            "name": "practice_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by submitting practice UUID.",
+              "title": "Practice Id"
+            }
+          },
+          {
+            "description": "Filter by submission attempt outcome.",
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SubmissionOutcome"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by submission attempt outcome.",
+              "title": "Outcome"
+            }
+          },
+          {
+            "description": "Inclusive UTC start timestamp (ISO 8601).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive UTC start timestamp (ISO 8601).",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Inclusive UTC end timestamp (ISO 8601).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive UTC end timestamp (ISO 8601).",
+              "title": "To"
+            }
+          },
+          {
+            "description": "Maximum number of attempts to return (1..200).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum number of attempts to return (1..200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Zero-based offset for pagination.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Zero-based offset for pagination.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSubmissionAttemptListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Search zero-PHI submission attempts for Support Desk triage",
+        "tags": [
+          "Ops Admins"
+        ]
+      }
+    },
+    "/api/v1/auditors/audit-events": {
+      "get": {
+        "description": "Searches the append-only `audit_events` compliance ledger with optional filters including GIN JSONB lookup via `returned_request_id`. Writes an `audit_trail.viewed` audit event.",
+        "operationId": "search_auditor_audit_events_api_v1_auditors_audit_events_get",
+        "parameters": [
+          {
+            "description": "Filter by direct `audit_events.request_id`.",
+            "in": "query",
+            "name": "request_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by direct `audit_events.request_id`.",
+              "title": "Request Id"
+            }
+          },
+          {
+            "description": "Filter by actor user UUID.",
+            "in": "query",
+            "name": "actor_user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by actor user UUID.",
+              "title": "Actor User Id"
+            }
+          },
+          {
+            "description": "Filter by canonical audit action.",
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AuditAction"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by canonical audit action.",
+              "title": "Action"
+            }
+          },
+          {
+            "description": "Filter by `X-Request-ID` correlation identifier.",
+            "in": "query",
+            "name": "correlation_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by `X-Request-ID` correlation identifier.",
+              "title": "Correlation Id"
+            }
+          },
+          {
+            "description": "GIN JSONB lookup matching `request.list_viewed` events whose `metadata.returned_request_ids` array contained this request UUID.",
+            "in": "query",
+            "name": "returned_request_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "GIN JSONB lookup matching `request.list_viewed` events whose `metadata.returned_request_ids` array contained this request UUID.",
+              "title": "Returned Request Id"
+            }
+          },
+          {
+            "description": "Maximum number of audit events to return (1..200).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum number of audit events to return (1..200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Zero-based offset for pagination.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Zero-based offset for pagination.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditorAuditEventListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Search immutable compliance audit events (read-only)",
+        "tags": [
+          "Auditors"
+        ]
+      }
+    },
+    "/api/v1/auditors/requests": {
+      "get": {
+        "description": "Strictly read-only compliance seam over all prior authorization requests using `AuditorRequestView`. Zero mutation endpoints exist on `/api/v1/auditors`. Every read writes a HIPAA `request.list_viewed` audit event.",
+        "operationId": "list_auditor_requests_api_v1_auditors_requests_get",
+        "parameters": [
+          {
+            "description": "Optional filter by request lifecycle status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RequestStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by request lifecycle status.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Optional filter by submitting practice UUID.",
+            "in": "query",
+            "name": "practice_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by submitting practice UUID.",
+              "title": "Practice Id"
+            }
+          },
+          {
+            "description": "Optional filter by member UUID.",
+            "in": "query",
+            "name": "member_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by member UUID.",
+              "title": "Member Id"
+            }
+          },
+          {
+            "description": "Optional filter by assigned reviewer user UUID.",
+            "in": "query",
+            "name": "assigned_reviewer_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by assigned reviewer user UUID.",
+              "title": "Assigned Reviewer Id"
+            }
+          },
+          {
+            "description": "Maximum number of items to return (1..100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Maximum number of items to return (1..100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Zero-based offset for pagination.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Zero-based offset for pagination.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditorRequestListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List all prior authorization requests (read-only compliance view)",
+        "tags": [
+          "Auditors"
+        ]
+      }
+    },
+    "/api/v1/auditors/requests/{request_id}": {
+      "get": {
+        "description": "Returns the complete read-only compliance projection (`AuditorRequestView`) for a prior authorization request. Writes a HIPAA `request.viewed` audit event.",
+        "operationId": "get_auditor_request_api_v1_auditors_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditorRequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Requested resource does not exist or is outside the caller's tenant boundary."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get a single prior authorization request (read-only compliance view)",
+        "tags": [
+          "Auditors"
+        ]
+      }
+    },
+    "/api/v1/auditors/requests/{request_id}/audit-events": {
+      "get": {
+        "description": "Returns the complete chronological compliance audit trail for a single request. Writes an `audit_trail.viewed` audit event.",
+        "operationId": "get_auditor_request_audit_events_api_v1_auditors_requests__request_id__audit_events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditorRequestAuditTrailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Requested resource does not exist or is outside the caller's tenant boundary."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get chronological compliance audit trail for one request (read-only)",
+        "tags": [
+          "Auditors"
+        ]
+      }
+    },
+    "/api/v1/members/requests": {
+      "get": {
+        "description": "Returns paginated prior authorization requests belonging strictly to the authenticated member. Clinical notes, denial reasoning, internal reviewer notes, and reviewer identities are never included in member responses. Every read writes a HIPAA `request.list_viewed` audit record.",
+        "operationId": "list_member_requests_api_v1_members_requests_get",
+        "parameters": [
+          {
+            "description": "Optional filter by request lifecycle status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RequestStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by request lifecycle status.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Maximum number of items to return (1..100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Maximum number of items to return (1..100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Zero-based offset for pagination.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Zero-based offset for pagination.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberRequestListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List own prior authorization requests",
+        "tags": [
+          "Members"
+        ]
+      }
+    },
+    "/api/v1/members/requests/{request_id}": {
+      "get": {
+        "description": "Returns a strict member-safe view of a single prior authorization request owned by the authenticated member. Requests belonging to other members return `404 Not Found` to prevent cross-tenant existence probing. Writes a HIPAA `request.viewed` audit record.",
+        "operationId": "get_member_request_api_v1_members_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberRequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Request does not exist or belongs to a different member."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get a single own prior authorization request",
+        "tags": [
+          "Members"
+        ]
+      }
+    },
+    "/api/v1/providers/requests": {
+      "get": {
+        "description": "Returns paginated prior authorization requests submitted by the caller's active practice(s). Includes the practice's own clinical notes and official denial reasons, while excluding internal reviewer notes and reviewer identities. Writes a HIPAA `request.list_viewed` audit event.",
+        "operationId": "list_provider_requests_api_v1_providers_requests_get",
+        "parameters": [
+          {
+            "description": "Optional filter by request lifecycle status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RequestStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by request lifecycle status.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Optional filter by synthetic member UUID.",
+            "in": "query",
+            "name": "member_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by synthetic member UUID.",
+              "title": "Member Id"
+            }
+          },
+          {
+            "description": "Optional filter narrowed to one of the caller's active practices.",
+            "in": "query",
+            "name": "practice_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter narrowed to one of the caller's active practices.",
+              "title": "Practice Id"
+            }
+          },
+          {
+            "description": "Maximum number of items to return (1..100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Maximum number of items to return (1..100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Zero-based offset for pagination.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Zero-based offset for pagination.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderRequestListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List practice prior authorization requests",
+        "tags": [
+          "Provider Offices"
+        ]
+      },
+      "post": {
+        "description": "Creates a new prior authorization request for an actively linked patient.\n\n**Two-Phase Validation Gate (D-06):**\n1. **Gate 1 (Syntax):** Malformed JSON returns `400`; schema violations return `422`. Both record a zero-PHI `submission_attempts` row for Support Desk triage.\n2. **Gate 2 (HIPAA Anti-Enumeration):** Verifies an active `patient_practice_links` record on the practice's local date *before* reading `coverage_policies`. Unlinked or unknown members fail closed with `403 PATIENT_NOT_LINKED_TO_PRACTICE`.\n3. **Gate 3 (Full Aggregation):** Evaluates every business rule simultaneously (timezone DOS window, active coverage on DOS, ICD-10-CM & CPT/HCPCS syntax, duplicate codes, units `1..999` & `>30` override) and returns all errors in a single `422`.\n\n**Idempotency (D-07):** Supply an optional `Idempotency-Key` header (scoped per practice, 24h TTL). Matching retries replay `201 Created` with `Idempotent-Replayed: true`; different payloads with the same key return `409 IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`. Failed `400`/`403`/`422` attempts never burn an idempotency key.",
+        "operationId": "submit_prior_auth_request_api_v1_providers_requests_post",
+        "parameters": [
+          {
+            "description": "Optional partner-generated key (max 128 chars) enabling race-safe retry idempotency scoped to `(practice_id, Idempotency-Key)` for 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional partner-generated key (max 128 chars) enabling race-safe retry idempotency scoped to `(practice_id, Idempotency-Key)` for 24 hours.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitPriorAuthRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderRequestView"
+                }
+              }
+            },
+            "description": "Prior authorization request created (or idempotently replayed).",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "Present and set to `true` when replaying a prior `201` result.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "description": "Canonical URI of the created prior authorization request.",
+                "schema": {
+                  "example": "/api/v1/providers/requests/<uuid>",
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "End-to-end correlation identifier echoed for support lookup.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Malformed JSON request body (RFC 9457 `application/problem+json`)."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Caller lacks `submit_request`, is not linked to `practice_id`, or member has no active patient-practice link (`PATIENT_NOT_LINKED_TO_PRACTICE`)."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Reused `Idempotency-Key` with a different request payload."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Submit a prior authorization request",
+        "tags": [
+          "Provider Offices"
+        ]
+      }
+    },
+    "/api/v1/providers/requests/{request_id}": {
+      "get": {
+        "description": "Returns a provider-safe view of a prior authorization request belonging to the caller's active practice(s). Requests belonging to other practices return `404 Not Found` to prevent cross-tenant probing. Writes a HIPAA `request.viewed` audit event.",
+        "operationId": "get_provider_request_api_v1_providers_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderRequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Request does not exist or belongs to a different practice."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get a single practice prior authorization request",
+        "tags": [
+          "Provider Offices"
+        ]
+      }
+    },
+    "/api/v1/reviewers/queue": {
+      "get": {
+        "description": "Returns unassigned (`submitted`) requests ordered urgently by `planned_date_of_service ASC, created_at ASC, id ASC`. Requests for patients with whom the caller has any active or historical treating relationship (COI) or that the caller submitted are automatically excluded. Returns **non-clinical summary metadata only** (no `clinical_note` or `high_units_justification` pre-claim).",
+        "operationId": "list_review_queue_api_v1_reviewers_queue_get",
+        "parameters": [
+          {
+            "description": "Maximum number of queue items to return (1..100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Maximum number of queue items to return (1..100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Zero-based offset for pagination.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Zero-based offset for pagination.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewerQueueListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "View unassigned review queue (non-clinical summary)",
+        "tags": [
+          "Reviewers"
+        ]
+      }
+    },
+    "/api/v1/reviewers/queue/claim": {
+      "post": {
+        "description": "Uses PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED` ordered by `planned_date_of_service ASC, created_at ASC, id ASC` to claim the next COI-eligible unassigned request without race conditions. Returns `200 OK` with full clinical `ReviewerRequestView`, or `204 No Content` when no eligible requests remain.",
+        "operationId": "claim_next_from_queue_api_v1_reviewers_queue_claim_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewerRequestView"
+                }
+              }
+            },
+            "description": "Next eligible request claimed and transitioned to `in_review`."
+          },
+          "204": {
+            "description": "No eligible unassigned requests remain in the queue for this reviewer."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Atomically claim next eligible request from the queue",
+        "tags": [
+          "Reviewers"
+        ]
+      }
+    },
+    "/api/v1/reviewers/requests": {
+      "get": {
+        "description": "Returns paginated full clinical projections for requests currently assigned to or previously decided by the authenticated reviewer (excluding any COI records). Writes a HIPAA `request.list_viewed` audit event.",
+        "operationId": "list_reviewer_requests_api_v1_reviewers_requests_get",
+        "parameters": [
+          {
+            "description": "Optional filter by request lifecycle status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RequestStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by request lifecycle status.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Maximum number of items to return (1..100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Maximum number of items to return (1..100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Zero-based offset for pagination.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Zero-based offset for pagination.",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewerRequestListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated caller lacks required capability, tenant scope, or has a Conflict of Interest."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List requests assigned to or previously decided by the reviewer",
+        "tags": [
+          "Reviewers"
+        ]
+      }
+    },
+    "/api/v1/reviewers/requests/{request_id}": {
+      "get": {
+        "description": "Returns full clinical details, coverage policy status, and internal notes for a request currently assigned to or previously decided by the caller. Returns `403` (and logs an `authz.denied` audit event) if the caller has a COI or is not the assigned/deciding reviewer. Writes a HIPAA `request.viewed` audit event on success.",
+        "operationId": "get_reviewer_request_api_v1_reviewers_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewerRequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict of Interest or request is not assigned to / decided by this reviewer."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Requested resource does not exist or is outside the caller's tenant boundary."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get full clinical details for an assigned or decided request",
+        "tags": [
+          "Reviewers"
+        ]
+      }
+    },
+    "/api/v1/reviewers/requests/{request_id}/claim": {
+      "post": {
+        "description": "Locks the target request `FOR UPDATE`, verifies no Conflict of Interest (active or historical treating relationship) or self-submission, transitions `submitted -> in_review`, and records a `request.claimed` audit event. Returns `403 CONFLICT_OF_INTEREST` on COI (logged to `audit_events`) or `409` if already claimed/decided.",
+        "operationId": "claim_request_by_id_api_v1_reviewers_requests__request_id__claim_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewerRequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Caller lacks claim permission or has a Conflict of Interest with this member."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Requested resource does not exist or is outside the caller's tenant boundary."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Request was already claimed by another reviewer or is already decided."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Schema or business validation failed; all actionable errors are returned together."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Atomically claim a specific unassigned request by ID",
+        "tags": [
+          "Reviewers"
+        ]
+      }
+    },
+    "/api/v1/reviewers/requests/{request_id}/decision": {
+      "post": {
+        "description": "Atomically records per-procedure `approved`/`denied` outcomes (requiring a non-empty `denial_reason` on every denial), computes the parent rollup (`approved`, `partially_approved`, or `denied`), appends the immutable `request.decided` audit event, and enqueues a HIPAA-safe thin partner webhook in `notification_outbox` \u2014 all inside one ACID transaction enforced by PostgreSQL deferred constraint triggers. Terminal decisions are strictly immutable (`409 REQUEST_ALREADY_DECIDED`).",
+        "operationId": "submit_decision_api_v1_reviewers_requests__request_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewerRequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Malformed JSON request body (RFC 9457 `application/problem+json`)."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Missing, expired, malformed, or revoked Bearer JWT credentials."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict of Interest or caller is not the currently assigned reviewer."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Requested resource does not exist or is outside the caller's tenant boundary."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Request is not `in_review` or has already reached a final terminal decision."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Decision payload validation failed (missing procedure decision, unknown/duplicate procedure ID, missing denial reason, or denial reason on an approved procedure)."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Submit atomic whole-request clinical decision",
+        "tags": [
+          "Reviewers"
+        ]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "description": "Zero-PHI process liveness check for ECS/App Runner/Docker health checks.",
+        "operationId": "health_live_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthLiveResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liveness probe",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "description": "Executes `SELECT 1` against PostgreSQL 16 and returns `200` or `503`.",
+        "operationId": "health_ready_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReadyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Database readiness probe failed."
+          }
+        },
+        "summary": "Readiness probe",
+        "tags": [
+          "Health"
+        ]
+      }
+    }
+  },
+  "tags": [
+    {
+      "description": "Public zero-PHI liveness and PostgreSQL readiness probes.",
+      "name": "Health"
+    },
+    {
+      "description": "Strict least-privilege read views for authenticated health plan members.",
+      "name": "Members"
+    },
+    {
+      "description": "Prior authorization submission, idempotency, and practice-scoped reads.",
+      "name": "Provider Offices"
+    },
+    {
+      "description": "COI-filtered non-clinical queue, atomic claims, and clinical decisions.",
+      "name": "Reviewers"
+    },
+    {
+      "description": "Operational read, reassignment, compliance audit, support, and replay.",
+      "name": "Ops Admins"
+    },
+    {
+      "description": "Strictly read-only compliance projections and immutable audit access.",
+      "name": "Auditors"
+    }
+  ]
+}
