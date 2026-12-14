@@ -13,6 +13,8 @@ from app.api.errors import (
     ConflictError,
     ConflictOfInterestError,
     NotFoundError,
+    PreconditionFailedError,
+    ProblemErrorItem,
     ValidationProblemError,
 )
 from app.auth.context import ActorContext
@@ -86,8 +88,15 @@ class AdminService:
         request_id: UUID,
         target_reviewer_id: UUID | None,
         reason: str,
+        expected_version: int,
     ) -> PriorAuthRequest:
-        """Reassign, direct-assign, or unassign a non-terminal request with COI check & audit."""
+        """Reassign, direct-assign, or unassign a non-terminal request with COI check & audit.
+
+        `expected_version` is the version the admin last saw (sent as `If-Match`). It is
+        compared under the row lock, so a reviewer claiming the request, another admin's
+        reassignment, or a decision landing a moment earlier is reported as 412 instead of
+        being silently overwritten.
+        """
         require_permission(actor, Permission.REASSIGN_REQUEST)
 
         cleaned_reason = reason.strip()
@@ -111,15 +120,31 @@ class AdminService:
         now = self._clock.now_utc()
         req = self._request_repo.lock_request_for_update(request_id)
         if req is None:
-            self._session.rollback()
             raise NotFoundError(
                 "Prior authorization request was not found.",
                 code="REQUEST_NOT_FOUND",
             )
 
+        if req.version != expected_version:
+            raise PreconditionFailedError(
+                f"Request changed since you read it (you sent version {expected_version}; "
+                f'current version is {req.version}, ETag "{req.version}"). Reload the request '
+                "to see its current status and assignee, then retry if still needed.",
+                errors=[
+                    ProblemErrorItem(
+                        code="VERSION_MISMATCH",
+                        pointer="",
+                        detail=(
+                            "Another change (a reviewer claim, another reassignment or a "
+                            "decision) landed after your read."
+                        ),
+                        remediation="Re-read the request and decide again with its new ETag.",
+                    )
+                ],
+            )
+
         current_status = RequestStatus(req.status)
         if is_terminal(current_status):
-            self._session.rollback()
             raise ConflictError(
                 f"Prior authorization request in terminal status '{current_status.value}' "
                 "is final and immutable.",
@@ -131,7 +156,6 @@ class AdminService:
         # Mode 1: Unassign (in_review -> submitted)
         if target_reviewer_id is None:
             if current_status is RequestStatus.SUBMITTED:
-                self._session.rollback()
                 raise ConflictError(
                     "Prior authorization request is already unassigned in the queue.",
                     code="REQUEST_ALREADY_UNASSIGNED",
@@ -164,7 +188,6 @@ class AdminService:
                 },
                 occurred_at=now,
             )
-            self._session.commit()
             logger.info(
                 "admin.request_unassigned",
                 correlation_id=actor.correlation_id,
@@ -182,7 +205,6 @@ class AdminService:
             or not target_user.is_active
             or target_user.role != Role.REVIEWER.value
         ):
-            self._session.rollback()
             raise ValidationProblemError.from_issues(
                 [
                     ValidationIssue(
@@ -221,7 +243,6 @@ class AdminService:
                 },
                 occurred_at=now,
             )
-            self._session.commit()
             logger.warning(
                 "admin.reassign_denied_coi",
                 correlation_id=actor.correlation_id,
@@ -264,7 +285,6 @@ class AdminService:
             },
             occurred_at=now,
         )
-        self._session.commit()
         logger.info(
             "admin.request_reassigned",
             correlation_id=actor.correlation_id,
@@ -295,7 +315,6 @@ class AdminService:
             returned_count=len(events),
             request_id=req.id,
         )
-        self._session.commit()
         return events
 
     def search_audit_events(
@@ -342,7 +361,6 @@ class AdminService:
             request_id=None,
             filter_metadata=filter_metadata,
         )
-        self._session.commit()
         return AuditEventPage(items=tuple(items), total=total, limit=limit, offset=offset)
 
     def search_submission_attempts(
@@ -384,7 +402,6 @@ class AdminService:
             returned_count=len(items),
             filter_metadata=filter_metadata,
         )
-        self._session.commit()
         return SubmissionAttemptPage(items=tuple(items), total=total, limit=limit, offset=offset)
 
     def get_reviewer_workload(self, actor: ActorContext) -> ReviewerWorkloadReport:
@@ -406,7 +423,6 @@ class AdminService:
         require_permission(actor, Permission.REPLAY_NOTIFICATIONS)
         now = self._clock.now_utc()
         outbox = self._outbox_repo.replay_dead_letter(outbox_id, now=now)
-        self._session.commit()
         logger.info(
             "admin.outbox_replayed",
             correlation_id=actor.correlation_id,

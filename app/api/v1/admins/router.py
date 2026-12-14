@@ -6,9 +6,12 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query, Response
+from sqlalchemy.orm import Session
 
-from app.api.deps import get_admin_service, get_query_service, require_permission
+from app.api.deps import get_admin_service, get_db_session, get_query_service, require_permission
+from app.api.errors import PreconditionRequiredError, ProblemErrorItem
+from app.api.transaction import transaction
 from app.api.v1.admins.mapper import (
     to_admin_audit_event_view,
     to_admin_outbox_view,
@@ -26,7 +29,13 @@ from app.api.v1.admins.schemas import (
     AdminSubmissionAttemptListResponse,
     ReassignRequestIn,
 )
-from app.api.v1.common import build_page_meta, problem_responses
+from app.api.v1.common import (
+    ETAG_PATTERN,
+    build_page_meta,
+    format_etag,
+    parse_etag,
+    problem_responses,
+)
 from app.auth.context import ActorContext
 from app.domain.enums import AuditAction, RequestStatus, SubmissionOutcome
 from app.policies.permissions import Permission
@@ -47,6 +56,7 @@ router = APIRouter(prefix="/admins", tags=["Ops Admins"])
     responses=problem_responses(401, 403, 422),
 )
 def list_all_requests(
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_ALL_REQUESTS))],
     query_service: Annotated[QueryService, Depends(get_query_service)],
     status_filter: Annotated[
@@ -74,26 +84,27 @@ def list_all_requests(
         Query(ge=0, description="Zero-based offset for pagination."),
     ] = 0,
 ) -> AdminRequestListResponse:
-    page = query_service.list_all_requests(
-        actor,
-        status=status_filter,
-        practice_id=practice_id,
-        member_id=member_id,
-        assigned_reviewer_id=assigned_reviewer_id,
-        projection_schema="AdminRequestView",
-        limit=limit,
-        offset=offset,
-    )
-    items = [to_admin_request_view(req) for req in page.items]
-    return AdminRequestListResponse(
-        items=items,
-        page=build_page_meta(
-            total=page.total,
-            limit=page.limit,
-            offset=page.offset,
-            returned=len(items),
-        ),
-    )
+    with transaction(session):
+        page = query_service.list_all_requests(
+            actor,
+            status=status_filter,
+            practice_id=practice_id,
+            member_id=member_id,
+            assigned_reviewer_id=assigned_reviewer_id,
+            projection_schema="AdminRequestView",
+            limit=limit,
+            offset=offset,
+        )
+        items = [to_admin_request_view(req) for req in page.items]
+        return AdminRequestListResponse(
+            items=items,
+            page=build_page_meta(
+                total=page.total,
+                limit=page.limit,
+                offset=page.offset,
+                returned=len(items),
+            ),
+        )
 
 
 @router.get(
@@ -109,11 +120,15 @@ def list_all_requests(
 )
 def get_admin_request(
     request_id: UUID,
+    response: Response,
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_ALL_REQUESTS))],
     query_service: Annotated[QueryService, Depends(get_query_service)],
 ) -> AdminRequestView:
-    req = query_service.get_any_request(actor, request_id, projection_schema="AdminRequestView")
-    return to_admin_request_view(req)
+    with transaction(session):
+        req = query_service.get_any_request(actor, request_id, projection_schema="AdminRequestView")
+        response.headers["ETag"] = format_etag(req.version)
+        return to_admin_request_view(req)
 
 
 @router.post(
@@ -127,7 +142,12 @@ def get_admin_request(
         "- **Unassign (`in_review -> submitted`):** Set `target_reviewer_id` to `null`.\n\n"
         "All assignments enforce COI and self-review exclusion (returning `409 "
         "REVIEWER_CONFLICT_OF_INTEREST` and auditing `authz.denied` on conflict), require a "
-        "non-empty `reason`, and reject terminal requests with `409 REQUEST_ALREADY_DECIDED`."
+        "non-empty `reason`, and reject terminal requests with `409 REQUEST_ALREADY_DECIDED`.\n\n"
+        "**Optimistic concurrency:** send `If-Match` with the `ETag` from your last read of the "
+        "request (`GET /api/v1/admins/requests/{request_id}`). If a reviewer claimed it, another "
+        "admin reassigned it, or it was decided since then, the call fails with `412 "
+        "VERSION_MISMATCH` instead of overwriting that change. Omitting `If-Match` returns `428`. "
+        "The response carries the new `ETag`."
     ),
     responses=problem_responses(
         400,
@@ -135,7 +155,9 @@ def get_admin_request(
         403,
         404,
         409,
+        412,
         422,
+        428,
         overrides={
             409: (
                 "Target reviewer has a Conflict of Interest, request is already decided, "
@@ -147,16 +169,48 @@ def get_admin_request(
 def reassign_request(
     request_id: UUID,
     payload: ReassignRequestIn,
+    response: Response,
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.REASSIGN_REQUEST))],
     admin_service: Annotated[AdminService, Depends(get_admin_service)],
+    if_match: Annotated[
+        str | None,
+        Header(
+            alias="If-Match",
+            pattern=ETAG_PATTERN,
+            description=(
+                'The `ETag` (e.g. `"3"`) returned by your last read of this request. '
+                "Required: a stale value returns `412`, a missing one `428`."
+            ),
+        ),
+    ] = None,
 ) -> AdminRequestView:
-    req = admin_service.reassign_request(
-        actor,
-        request_id,
-        target_reviewer_id=payload.target_reviewer_id,
-        reason=payload.reason,
-    )
-    return to_admin_request_view(req)
+    if if_match is None:
+        raise PreconditionRequiredError(
+            "Send If-Match with the ETag from your last read of this request so a concurrent "
+            "claim or reassignment is not silently overwritten.",
+            errors=[
+                ProblemErrorItem(
+                    code="IF_MATCH_REQUIRED",
+                    pointer="",
+                    detail="The If-Match request header is missing.",
+                    remediation=(
+                        "GET /api/v1/admins/requests/{request_id}, then send its ETag "
+                        'header value (e.g. "3") as If-Match.'
+                    ),
+                )
+            ],
+        )
+    with transaction(session):
+        req = admin_service.reassign_request(
+            actor,
+            request_id,
+            target_reviewer_id=payload.target_reviewer_id,
+            reason=payload.reason,
+            expected_version=parse_etag(if_match),
+        )
+        response.headers["ETag"] = format_etag(req.version)
+        return to_admin_request_view(req)
 
 
 @router.get(
@@ -172,14 +226,16 @@ def reassign_request(
 )
 def get_request_audit_events(
     request_id: UUID,
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_AUDIT_TRAIL))],
     admin_service: Annotated[AdminService, Depends(get_admin_service)],
 ) -> AdminRequestAuditTrailResponse:
-    events = admin_service.get_request_audit_trail(actor, request_id)
-    return AdminRequestAuditTrailResponse(
-        request_id=request_id,
-        events=[to_admin_audit_event_view(event) for event in events],
-    )
+    with transaction(session):
+        events = admin_service.get_request_audit_trail(actor, request_id)
+        return AdminRequestAuditTrailResponse(
+            request_id=request_id,
+            events=[to_admin_audit_event_view(event) for event in events],
+        )
 
 
 @router.get(
@@ -195,6 +251,7 @@ def get_request_audit_events(
     responses=problem_responses(401, 403, 422),
 )
 def search_audit_events(
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_AUDIT_TRAIL))],
     admin_service: Annotated[AdminService, Depends(get_admin_service)],
     request_id: Annotated[
@@ -211,7 +268,10 @@ def search_audit_events(
     ] = None,
     correlation_id: Annotated[
         str | None,
-        Query(description="Filter by `X-Request-ID` correlation identifier."),
+        Query(
+            pattern=r"^[A-Za-z0-9._-]{1,64}$",
+            description="Filter by `X-Request-ID` correlation identifier.",
+        ),
     ] = None,
     returned_request_id: Annotated[
         UUID | None,
@@ -231,26 +291,27 @@ def search_audit_events(
         Query(ge=0, description="Zero-based offset for pagination."),
     ] = 0,
 ) -> AdminAuditEventListResponse:
-    page = admin_service.search_audit_events(
-        actor,
-        request_id=request_id,
-        actor_user_id=actor_user_id,
-        action=action,
-        correlation_id=correlation_id,
-        returned_request_id=returned_request_id,
-        limit=limit,
-        offset=offset,
-    )
-    items = [to_admin_audit_event_view(event) for event in page.items]
-    return AdminAuditEventListResponse(
-        items=items,
-        page=build_page_meta(
-            total=page.total,
-            limit=page.limit,
-            offset=page.offset,
-            returned=len(items),
-        ),
-    )
+    with transaction(session):
+        page = admin_service.search_audit_events(
+            actor,
+            request_id=request_id,
+            actor_user_id=actor_user_id,
+            action=action,
+            correlation_id=correlation_id,
+            returned_request_id=returned_request_id,
+            limit=limit,
+            offset=offset,
+        )
+        items = [to_admin_audit_event_view(event) for event in page.items]
+        return AdminAuditEventListResponse(
+            items=items,
+            page=build_page_meta(
+                total=page.total,
+                limit=page.limit,
+                offset=page.offset,
+                returned=len(items),
+            ),
+        )
 
 
 @router.get(
@@ -267,6 +328,7 @@ def search_audit_events(
     responses=problem_responses(401, 403, 422),
 )
 def search_submission_attempts(
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[
         ActorContext,
         Depends(require_permission(Permission.VIEW_SUBMISSION_ATTEMPTS)),
@@ -274,7 +336,10 @@ def search_submission_attempts(
     admin_service: Annotated[AdminService, Depends(get_admin_service)],
     correlation_id: Annotated[
         str | None,
-        Query(description="Exact `X-Request-ID` correlation identifier reported by the caller."),
+        Query(
+            pattern=r"^[A-Za-z0-9._-]{1,64}$",
+            description="Exact `X-Request-ID` correlation identifier reported by the caller.",
+        ),
     ] = None,
     practice_id: Annotated[
         UUID | None,
@@ -301,26 +366,27 @@ def search_submission_attempts(
         Query(ge=0, description="Zero-based offset for pagination."),
     ] = 0,
 ) -> AdminSubmissionAttemptListResponse:
-    page = admin_service.search_submission_attempts(
-        actor,
-        correlation_id=correlation_id,
-        practice_id=practice_id,
-        outcome=outcome,
-        from_dt=from_dt,
-        to_dt=to_dt,
-        limit=limit,
-        offset=offset,
-    )
-    items = [to_admin_submission_attempt_view(attempt) for attempt in page.items]
-    return AdminSubmissionAttemptListResponse(
-        items=items,
-        page=build_page_meta(
-            total=page.total,
-            limit=page.limit,
-            offset=page.offset,
-            returned=len(items),
-        ),
-    )
+    with transaction(session):
+        page = admin_service.search_submission_attempts(
+            actor,
+            correlation_id=correlation_id,
+            practice_id=practice_id,
+            outcome=outcome,
+            from_dt=from_dt,
+            to_dt=to_dt,
+            limit=limit,
+            offset=offset,
+        )
+        items = [to_admin_submission_attempt_view(attempt) for attempt in page.items]
+        return AdminSubmissionAttemptListResponse(
+            items=items,
+            page=build_page_meta(
+                total=page.total,
+                limit=page.limit,
+                offset=page.offset,
+                returned=len(items),
+            ),
+        )
 
 
 @router.get(
@@ -334,14 +400,16 @@ def search_submission_attempts(
     responses=problem_responses(401, 403),
 )
 def get_reviewer_workload(
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[
         ActorContext,
         Depends(require_permission(Permission.VIEW_REVIEWER_WORKLOAD)),
     ],
     admin_service: Annotated[AdminService, Depends(get_admin_service)],
 ) -> AdminReviewerWorkloadResponse:
-    report = admin_service.get_reviewer_workload(actor)
-    return to_admin_workload_response(report)
+    with transaction(session):
+        report = admin_service.get_reviewer_workload(actor)
+        return to_admin_workload_response(report)
 
 
 @router.post(
@@ -364,8 +432,10 @@ def get_reviewer_workload(
 )
 def replay_notification(
     outbox_id: UUID,
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.REPLAY_NOTIFICATIONS))],
     admin_service: Annotated[AdminService, Depends(get_admin_service)],
 ) -> AdminOutboxView:
-    outbox = admin_service.replay_notification(actor, outbox_id)
-    return to_admin_outbox_view(outbox)
+    with transaction(session):
+        outbox = admin_service.replay_notification(actor, outbox_id)
+        return to_admin_outbox_view(outbox)

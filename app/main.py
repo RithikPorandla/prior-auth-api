@@ -53,9 +53,7 @@ from app.services.submission_service import record_malformed_or_schema_failure
 
 logger = get_logger(__name__)
 
-_MALFORMED_JSON_ERROR_TYPES: frozenset[str] = frozenset(
-    {"json_invalid", "value_error.jsondecode"}
-)
+_MALFORMED_JSON_ERROR_TYPES: frozenset[str] = frozenset({"json_invalid", "value_error.jsondecode"})
 _PROVIDER_SUBMISSION_PATH = "/api/v1/providers/requests"
 
 API_DESCRIPTION = """
@@ -97,9 +95,16 @@ bodies. Every provider submission attempt — including malformed JSON (`400`), 
    timezone window, active coverage on DOS, ICD-10-CM & CPT/HCPCS syntax, duplicate codes, units
    `1..999` & `>30` override) and returns all actionable errors in one RFC 9457 `422` response.
 
-Provide an optional `Idempotency-Key` header on `POST /api/v1/providers/requests` (24-hour TTL per
-practice; persisted only on `201 Created`). Matching retries return `201` with
-`Idempotent-Replayed: true`; mismatched payloads return `409 Conflict`.
+Duplicates are rejected by default, with or without a key: if the practice already has an open or
+decided request for the same member, date of service and procedure, the submission returns
+`409 DUPLICATE_REQUEST` naming the existing request. Declare a genuinely separate order with
+`distinct_order_reason`. Also send an `Idempotency-Key` header (24-hour TTL per practice;
+persisted only on `201 Created`) so a retry gets the original `201` back with
+`Idempotent-Replayed: true`; a different payload under the same key returns `409 Conflict`.
+
+## Transactions & Concurrency
+Each call commits exactly once, after its response is built. Admin reassignment requires
+`If-Match` with the `ETag` from the last read (`412` if the request changed meanwhile).
 
 ## Partner Webhook Notifications (Transactional Outbox)
 When a request reaches a terminal decision (`approved`, `partially_approved`, or `denied`) and the
@@ -531,6 +536,7 @@ def create_app() -> FastAPI:
                         planned_date_of_service=planned_date_of_service,
                         clock=clock,
                     )
+                    telemetry_session.commit()
             except Exception as db_exc:
                 # Zero-PHI log: record exception class only, never message/traceback.
                 logger.warning(

@@ -21,6 +21,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.seed import SEED_MEMBER_IDS, SEED_USER_IDS
+from tests.conftest import admin_etag_headers
 
 
 def _future_dos(days_ahead: int) -> str:
@@ -123,9 +124,7 @@ def test_ct01_five_reviewers_race_claim_next_for_single_request(
     with session_factory() as verify_session:
         row = (
             verify_session.execute(
-                text(
-                    "SELECT status, assigned_reviewer_id FROM prior_auth_requests WHERE id = :id"
-                ),
+                text("SELECT status, assigned_reviewer_id FROM prior_auth_requests WHERE id = :id"),
                 {"id": uuid.UUID(req_id)},
             )
             .mappings()
@@ -168,7 +167,10 @@ def test_ct02_five_reviewers_claim_five_distinct_requests_and_priority_order(
         req_dos_30 = _submit_dave_request(setup_client, auth_headers, planned_dos=_future_dos(30))
         req_dos_05_a = _submit_dave_request(setup_client, auth_headers, planned_dos=_future_dos(5))
         req_dos_15 = _submit_dave_request(setup_client, auth_headers, planned_dos=_future_dos(15))
-        req_dos_05_b = _submit_dave_request(setup_client, auth_headers, planned_dos=_future_dos(5))
+        # Same DOS, different procedure: a distinct order, not a duplicate of req_dos_05_a.
+        req_dos_05_b = _submit_dave_request(
+            setup_client, auth_headers, planned_dos=_future_dos(5), procedure_code="99214"
+        )
         req_dos_20 = _submit_dave_request(setup_client, auth_headers, planned_dos=_future_dos(20))
 
         # Verify queue ordering strictly follows planned_date_of_service ASC, created_at ASC, id ASC
@@ -317,6 +319,8 @@ def test_ct04b_concurrent_decision_vs_admin_reassign_serializes_without_inconsis
             == 200
         )
 
+    with TestClient(app) as read_client:
+        admin_headers = admin_etag_headers(read_client, req_id)
     barrier = Barrier(2)
 
     def _run_action(action: str) -> tuple[str, int]:
@@ -330,7 +334,8 @@ def test_ct04b_concurrent_decision_vs_admin_reassign_serializes_without_inconsis
                     headers=headers,
                 )
             else:
-                headers = auth_headers("ops-admin")
+                # The admin read the request (and its ETag) before either action landed.
+                headers = admin_headers
                 barrier.wait(timeout=10.0)
                 resp = thread_client.post(
                     f"/api/v1/admins/requests/{req_id}/reassign",
@@ -368,8 +373,9 @@ def test_ct04b_concurrent_decision_vs_admin_reassign_serializes_without_inconsis
         ).scalar_one()
 
     if outcomes["decide"] == 200:
-        # Decision locked the row first -> reassign MUST fail with 409 REQUEST_ALREADY_DECIDED
-        assert outcomes["reassign"] == 409
+        # Decision committed first -> the admin's If-Match version is stale -> 412, not a
+        # silent overwrite (and never a reassignment of a decided request).
+        assert outcomes["reassign"] == 412
         assert req_row["status"] == "approved"
         assert req_row["decided_by_user_id"] == SEED_USER_IDS["reviewer-nurse"]
         assert proc_decision == "approved"

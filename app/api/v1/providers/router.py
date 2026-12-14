@@ -6,8 +6,15 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Response, status
+from sqlalchemy.orm import Session
 
-from app.api.deps import get_query_service, get_submission_service, require_permission
+from app.api.deps import (
+    get_db_session,
+    get_query_service,
+    get_submission_service,
+    require_permission,
+)
+from app.api.transaction import transaction
 from app.api.v1.common import build_page_meta, problem_responses
 from app.api.v1.providers.mapper import to_provider_request_view, to_submit_request_command
 from app.api.v1.providers.schemas import (
@@ -40,6 +47,9 @@ router = APIRouter(prefix="/providers", tags=["Provider Offices"])
         "3. **Gate 3 (Full Aggregation):** Evaluates every business rule simultaneously "
         "(timezone DOS window, active coverage on DOS, ICD-10-CM & CPT/HCPCS syntax, duplicate "
         "codes, units `1..999` & `>30` override) and returns all errors in a single `422`.\n\n"
+        "**Duplicates (D-07):** An open or decided request from this practice for the same "
+        "member, date of service and procedure returns `409 DUPLICATE_REQUEST` (no header "
+        "needed); set `distinct_order_reason` to declare a genuinely separate order.\n\n"
         "**Idempotency (D-07):** Supply an optional `Idempotency-Key` header (scoped per practice, "
         "24h TTL). Matching retries replay `201 Created` with `Idempotent-Replayed: true`; "
         "different payloads with the same key return `409 IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`. "
@@ -75,7 +85,11 @@ router = APIRouter(prefix="/providers", tags=["Provider Offices"])
                     "Caller lacks `submit_request`, is not linked to `practice_id`, or member "
                     "has no active patient-practice link (`PATIENT_NOT_LINKED_TO_PRACTICE`)."
                 ),
-                409: "Reused `Idempotency-Key` with a different request payload.",
+                409: (
+                    "`DUPLICATE_REQUEST` (same member, date of service and procedure already "
+                    "requested by this practice) or `Idempotency-Key` reused with a different "
+                    "payload."
+                ),
             },
         ),
     },
@@ -83,6 +97,7 @@ router = APIRouter(prefix="/providers", tags=["Provider Offices"])
 def submit_prior_auth_request(
     payload: SubmitPriorAuthRequestIn,
     response: Response,
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.SUBMIT_REQUEST))],
     submission_service: Annotated[SubmissionService, Depends(get_submission_service)],
     idempotency_key: Annotated[
@@ -90,6 +105,7 @@ def submit_prior_auth_request(
         Header(
             alias="Idempotency-Key",
             max_length=128,
+            pattern=r"^[!-~]{1,128}$",
             description=(
                 "Optional partner-generated key (max 128 chars) enabling race-safe retry "
                 "idempotency scoped to `(practice_id, Idempotency-Key)` for 24 hours."
@@ -97,16 +113,17 @@ def submit_prior_auth_request(
         ),
     ] = None,
 ) -> ProviderRequestView:
-    command = to_submit_request_command(payload)
-    result = submission_service.submit_request(
-        actor,
-        command,
-        idempotency_key=idempotency_key,
-    )
-    response.headers["Location"] = f"/api/v1/providers/requests/{result.request.id}"
-    if result.replayed:
-        response.headers["Idempotent-Replayed"] = "true"
-    return to_provider_request_view(result.request)
+    with transaction(session):
+        command = to_submit_request_command(payload)
+        result = submission_service.submit_request(
+            actor,
+            command,
+            idempotency_key=idempotency_key,
+        )
+        response.headers["Location"] = f"/api/v1/providers/requests/{result.request.id}"
+        if result.replayed:
+            response.headers["Idempotent-Replayed"] = "true"
+        return to_provider_request_view(result.request)
 
 
 @router.get(
@@ -122,6 +139,7 @@ def submit_prior_auth_request(
     responses=problem_responses(401, 403, 422),
 )
 def list_provider_requests(
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_PRACTICE_REQUESTS))],
     query_service: Annotated[QueryService, Depends(get_query_service)],
     status_filter: Annotated[
@@ -145,24 +163,25 @@ def list_provider_requests(
         Query(ge=0, description="Zero-based offset for pagination."),
     ] = 0,
 ) -> ProviderRequestListResponse:
-    page = query_service.list_provider_requests(
-        actor,
-        status=status_filter,
-        member_id=member_id,
-        practice_id=practice_id,
-        limit=limit,
-        offset=offset,
-    )
-    items = [to_provider_request_view(req) for req in page.items]
-    return ProviderRequestListResponse(
-        items=items,
-        page=build_page_meta(
-            total=page.total,
-            limit=page.limit,
-            offset=page.offset,
-            returned=len(items),
-        ),
-    )
+    with transaction(session):
+        page = query_service.list_provider_requests(
+            actor,
+            status=status_filter,
+            member_id=member_id,
+            practice_id=practice_id,
+            limit=limit,
+            offset=offset,
+        )
+        items = [to_provider_request_view(req) for req in page.items]
+        return ProviderRequestListResponse(
+            items=items,
+            page=build_page_meta(
+                total=page.total,
+                limit=page.limit,
+                offset=page.offset,
+                returned=len(items),
+            ),
+        )
 
 
 @router.get(
@@ -184,8 +203,10 @@ def list_provider_requests(
 )
 def get_provider_request(
     request_id: UUID,
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_PRACTICE_REQUESTS))],
     query_service: Annotated[QueryService, Depends(get_query_service)],
 ) -> ProviderRequestView:
-    req = query_service.get_provider_request(actor, request_id)
-    return to_provider_request_view(req)
+    with transaction(session):
+        req = query_service.get_provider_request(actor, request_id)
+        return to_provider_request_view(req)

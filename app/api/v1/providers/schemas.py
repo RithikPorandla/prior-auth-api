@@ -14,12 +14,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.api.v1.common import PageMeta
+from app.api.v1.common import InboundModel, PageMeta
 from app.domain.enums import CodeSystem, ProcedureDecision, RequestStatus
 from app.domain.validation import MAX_CLINICAL_NOTE_LENGTH, MAX_HIGH_UNITS_JUSTIFICATION_LENGTH
 
 
-class SubmitProcedureIn(BaseModel):
+class SubmitProcedureIn(InboundModel):
     """Single CPT or HCPCS procedure line inside a prior authorization submission."""
 
     model_config = ConfigDict(
@@ -99,7 +99,7 @@ class SubmitProcedureIn(BaseModel):
         return stripped or None
 
 
-class SubmitPriorAuthRequestIn(BaseModel):
+class SubmitPriorAuthRequestIn(InboundModel):
     """Provider office payload to submit a new prior authorization request."""
 
     model_config = ConfigDict(
@@ -168,8 +168,11 @@ class SubmitPriorAuthRequestIn(BaseModel):
     service_timezone: str | None = Field(
         default=None,
         description=(
-            "Optional IANA timezone override (e.g., `Pacific/Honolulu`, `America/New_York`). "
-            "Defaults to the submitting practice's configured timezone."
+            "Optional IANA timezone override for a procedure performed at one of the practice's "
+            "other registered sites (e.g. `America/Denver` for an El Paso site of a Texas group). "
+            "Must be the practice's own zone or one of its registered additional service zones; "
+            "any other zone returns `422 SERVICE_TIMEZONE_NOT_SERVED`. Defaults to the practice's "
+            "configured timezone."
         ),
     )
     clinical_note: str | None = Field(
@@ -185,6 +188,19 @@ class SubmitPriorAuthRequestIn(BaseModel):
         max_length=100,
         description="One or more unique CPT/HCPCS procedures requested for this member.",
     )
+    distinct_order_reason: str | None = Field(
+        default=None,
+        max_length=1000,
+        description=(
+            "Set ONLY to declare a genuinely separate order. By default a submission is rejected "
+            "with `409 DUPLICATE_REQUEST` if this practice already has an open or decided request "
+            "for the same member, date of service and procedure (protecting against client "
+            "retries without an `Idempotency-Key` and double-clicks). When a second order is "
+            "real (e.g. bilateral procedure ordered separately, or a re-request with new clinical "
+            "evidence after a denial), explain why here; the reason is stored immutably, shown "
+            "to the reviewer, and the override is audited."
+        ),
+    )
 
     @field_validator("diagnosis_code")
     @classmethod
@@ -199,7 +215,7 @@ class SubmitPriorAuthRequestIn(BaseModel):
         stripped = value.strip()
         return stripped or None
 
-    @field_validator("clinical_note")
+    @field_validator("clinical_note", "distinct_order_reason")
     @classmethod
     def _strip_clinical_note(cls, value: str | None) -> str | None:
         if value is None:
@@ -324,6 +340,10 @@ class ProviderRequestView(BaseModel):
     clinical_note: str | None = Field(
         default=None,
         description="Immutable clinical narrative submitted by the provider office.",
+    )
+    distinct_order_reason: str | None = Field(
+        default=None,
+        description="Why the office declared this a separate order (null for ordinary requests).",
     )
     status: RequestStatus = Field(..., description="Current request lifecycle status.")
     created_at: datetime = Field(..., description="UTC timestamp when the request was submitted.")

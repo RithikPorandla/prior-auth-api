@@ -66,6 +66,8 @@ class SubmissionValidationInput:
     coverage_policies: Sequence[CoveragePolicySnapshot]
     service_timezone: str | None = None
     clinical_note: str | None = None
+    # Zones, beyond practice_timezone, where the practice actually performs procedures.
+    practice_additional_service_timezones: Sequence[str] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,21 +132,44 @@ def _resolve_effective_timezone(
     data: SubmissionValidationInput,
     issues: list[ValidationIssue],
 ) -> ZoneInfo | None:
-    """Validate optional service_timezone without blocking downstream DOS checks."""
+    """Validate optional service_timezone without blocking downstream DOS checks.
+
+    The override must be a zone the practice actually serves. Accepting any valid zone let an
+    office in Maine pick a zone 12 hours behind UTC and submit yesterday's date in the first
+    hours of each day, skipping retro review. A disallowed override is reported and the DOS
+    window is still evaluated in the practice's own zone.
+    """
     if data.service_timezone is not None:
+        served = {data.practice_timezone, *data.practice_additional_service_timezones}
         if is_valid_iana_timezone(data.service_timezone):
-            return resolve_timezone(data.practice_timezone, data.service_timezone)
-        issues.append(
-            ValidationIssue(
-                code="INVALID_TIMEZONE",
-                pointer="/service_timezone",
-                detail="Provided service_timezone is not a valid IANA timezone identifier.",
-                remediation=(
-                    "Supply a valid IANA timezone such as America/New_York or Pacific/Honolulu, "
-                    "or omit service_timezone to use the practice default."
-                ),
+            if data.service_timezone in served:
+                return resolve_timezone(data.practice_timezone, data.service_timezone)
+            issues.append(
+                ValidationIssue(
+                    code="SERVICE_TIMEZONE_NOT_SERVED",
+                    pointer="/service_timezone",
+                    detail=(
+                        f"service_timezone {data.service_timezone} is not a time zone this "
+                        f"practice serves ({', '.join(sorted(served))})."
+                    ),
+                    remediation=(
+                        "Omit service_timezone, use one of the practice's served time zones, or "
+                        "ask Oxbridge Provider Relations to register the additional service site."
+                    ),
+                )
             )
-        )
+        else:
+            issues.append(
+                ValidationIssue(
+                    code="INVALID_TIMEZONE",
+                    pointer="/service_timezone",
+                    detail="Provided service_timezone is not a valid IANA timezone identifier.",
+                    remediation=(
+                        "Supply a valid IANA timezone such as America/New_York or "
+                        "Pacific/Honolulu, or omit service_timezone to use the practice default."
+                    ),
+                )
+            )
 
     if is_valid_iana_timezone(data.practice_timezone):
         return resolve_timezone(data.practice_timezone)
@@ -505,4 +530,53 @@ def validate_decision(
             )
         )
 
+    return issues
+
+
+def recheck_approval_preconditions(
+    *,
+    planned_date_of_service: date,
+    submission_timezone: str,
+    coverage_policies: Sequence[CoveragePolicySnapshot],
+    clock: Clock,
+) -> list[ValidationIssue]:
+    """Re-check, at decision time, the submission facts that can change while a request waits.
+
+    Coverage and the date of service were valid when the office submitted, but a request can
+    sit in the queue while coverage is terminated or the date of service goes by. Approving
+    then would authorize an uncovered service, or a procedure that already happened without the
+    retro review it needs. Returns every issue found (empty list = approval may proceed).
+    Denials are not blocked: denying is always a safe outcome.
+    """
+    issues: list[ValidationIssue] = []
+    tz = resolve_timezone(submission_timezone)
+    today_local = local_today(clock, tz)
+    if planned_date_of_service < today_local:
+        issues.append(
+            ValidationIssue(
+                code="DOS_PASSED_BEFORE_DECISION",
+                pointer="/procedures",
+                detail=(
+                    f"The planned date of service ({planned_date_of_service.isoformat()}) passed "
+                    f"while the request was pending (today is {today_local.isoformat()} in "
+                    f"{tz.key}); it can no longer be approved prospectively."
+                ),
+                remediation=(
+                    "Deny with a reason directing the office to retrospective review, or "
+                    "escalate to UM operations."
+                ),
+            )
+        )
+    if find_active_coverage_policy(coverage_policies, planned_date_of_service) is None:
+        issues.append(
+            ValidationIssue(
+                code="COVERAGE_INACTIVE_AT_DECISION",
+                pointer="/procedures",
+                detail=(
+                    "The member no longer has active coverage on the planned date of service; "
+                    "coverage changed after the request was submitted."
+                ),
+                remediation="Deny with a coverage reason; approvals require active coverage.",
+            )
+        )
     return issues

@@ -572,6 +572,18 @@
             "title": "Diagnosis Code",
             "type": "string"
           },
+          "distinct_order_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Office's reason for declaring this a separate order despite a duplicate.",
+            "title": "Distinct Order Reason"
+          },
           "id": {
             "description": "Unique prior authorization request identifier.",
             "format": "uuid",
@@ -1425,6 +1437,18 @@
             "title": "Diagnosis Code",
             "type": "string"
           },
+          "distinct_order_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Office's reason for declaring this a separate order despite a duplicate.",
+            "title": "Distinct Order Reason"
+          },
           "id": {
             "description": "Unique prior authorization request identifier.",
             "format": "uuid",
@@ -2185,6 +2209,18 @@
             "title": "Diagnosis Code",
             "type": "string"
           },
+          "distinct_order_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the office declared this a separate order (null for ordinary requests).",
+            "title": "Distinct Order Reason"
+          },
           "id": {
             "description": "Unique prior authorization request identifier.",
             "format": "uuid",
@@ -2713,6 +2749,18 @@
             "title": "Diagnosis Code",
             "type": "string"
           },
+          "distinct_order_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Office's reason for declaring this a separate order despite a duplicate.",
+            "title": "Distinct Order Reason"
+          },
           "id": {
             "description": "Unique prior authorization request identifier.",
             "format": "uuid",
@@ -2900,6 +2948,19 @@
             "title": "Diagnosis Code",
             "type": "string"
           },
+          "distinct_order_reason": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set ONLY to declare a genuinely separate order. By default a submission is rejected with `409 DUPLICATE_REQUEST` if this practice already has an open or decided request for the same member, date of service and procedure (protecting against client retries without an `Idempotency-Key` and double-clicks). When a second order is real (e.g. bilateral procedure ordered separately, or a re-request with new clinical evidence after a denial), explain why here; the reason is stored immutably, shown to the reviewer, and the override is audited.",
+            "title": "Distinct Order Reason"
+          },
           "member_id": {
             "description": "Oxbridge synthetic member UUID. Must have an active patient-practice treatment link on the submission date (Gate 2 HIPAA check).",
             "format": "uuid",
@@ -2943,7 +3004,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional IANA timezone override (e.g., `Pacific/Honolulu`, `America/New_York`). Defaults to the submitting practice's configured timezone.",
+            "description": "Optional IANA timezone override for a procedure performed at one of the practice's other registered sites (e.g. `America/Denver` for an El Paso site of a Texas group). Must be the practice's own zone or one of its registered additional service zones; any other zone returns `422 SERVICE_TIMEZONE_NOT_SERVED`. Defaults to the practice's configured timezone.",
             "title": "Service Timezone"
           }
         },
@@ -3028,7 +3089,7 @@
     }
   },
   "info": {
-    "description": "Oxbridge Health Utilization Management (UM) Prior Authorization API.\n\n## Architecture & Role Isolation\nEvery user persona operates under an isolated `/api/v1/<persona>` namespace backed by granular\n`Permission.*` capabilities and explicit allowlist Pydantic response projections:\n- **Members (`/api/v1/members`)**: Own requests and per-procedure outcomes only (never clinical\n  notes, denial reasons, internal reviewer notes, or reviewer identities).\n- **Provider Offices (`/api/v1/providers`)**: Practice-scoped submissions and reads (own clinical\n  notes and official denial reasons; never internal reviewer notes or reviewer identities).\n- **Reviewers (`/api/v1/reviewers`)**: Non-clinical COI-filtered queue, `SKIP LOCKED` atomic claim,\n  full clinical detail post-claim, and atomic whole-request decisions.\n- **Ops Admins (`/api/v1/admins`)**: Global read, COI-checked reassignment/unassignment, immutable\n  audit trail search, zero-PHI Support Desk submission diagnostics, reviewer workload, and\n  dead-letter webhook replay.\n- **Auditors (`/api/v1/auditors`)**: Strictly read-only compliance seam (zero mutation endpoints).\n\n## Authentication (`Authorization: Bearer <JWT>`)\nAll `/api/v1/*` endpoints require a signed Bearer JWT verified against PostgreSQL (`users.is_active`\nand `claims.role == user.role`). For local development, mint tokens with:\n```bash\nuv run python scripts/mint_token.py --alias provider-maine\n```\n\n## Correlation (`X-Request-ID`) & Support Diagnostics\nPass an optional `X-Request-ID` header matching `^[A-Za-z0-9._-]{1,64}$` (otherwise a UUIDv4 is\ngenerated). Every response echoes `X-Request-ID` and embeds `correlation_id` in RFC 9457 error\nbodies. Every provider submission attempt \u2014 including malformed JSON (`400`), schema failures\n(`422`), Gate 2 linkage denials (`403`), Gate 3 domain errors (`422`), and idempotency conflicts\n(`409`) \u2014 is persisted without PHI for Support Desk lookup.\n\n## Two-Phase Submission Gate & Idempotency\n1. **Gate 1 (Syntax):** Malformed JSON (`400`) or schema violations (`422`).\n2. **Gate 2 (HIPAA Anti-Enumeration):** Verifies an active `patient_practice_links` record on the\n   practice-local date *before* reading `coverage_policies` (`403 PATIENT_NOT_LINKED_TO_PRACTICE`).\n3. **Gate 3 (Full Aggregation):** Evaluates every business rule simultaneously (nationwide DOS\n   timezone window, active coverage on DOS, ICD-10-CM & CPT/HCPCS syntax, duplicate codes, units\n   `1..999` & `>30` override) and returns all actionable errors in one RFC 9457 `422` response.\n\nProvide an optional `Idempotency-Key` header on `POST /api/v1/providers/requests` (24-hour TTL per\npractice; persisted only on `201 Created`). Matching retries return `201` with\n`Idempotent-Replayed: true`; mismatched payloads return `409 Conflict`.\n\n## Partner Webhook Notifications (Transactional Outbox)\nWhen a request reaches a terminal decision (`approved`, `partially_approved`, or `denied`) and the\nsubmitting practice has a `webhook_url`, a HIPAA-safe thin event payload is enqueued in the same\nACID transaction and delivered with HMAC-SHA256 signing:\n- `X-Oxbridge-Event-Id`: `<outbox_uuid>` (idempotent delivery key)\n- `X-Oxbridge-Signature`: `t=<unix_timestamp>,v1=<hex(HMAC-SHA256(secret, f\"{t}.{raw_body}\"))>`\n- Payload contains metadata + `details_url` only (no clinical notes or patient demographics).",
+    "description": "Oxbridge Health Utilization Management (UM) Prior Authorization API.\n\n## Architecture & Role Isolation\nEvery user persona operates under an isolated `/api/v1/<persona>` namespace backed by granular\n`Permission.*` capabilities and explicit allowlist Pydantic response projections:\n- **Members (`/api/v1/members`)**: Own requests and per-procedure outcomes only (never clinical\n  notes, denial reasons, internal reviewer notes, or reviewer identities).\n- **Provider Offices (`/api/v1/providers`)**: Practice-scoped submissions and reads (own clinical\n  notes and official denial reasons; never internal reviewer notes or reviewer identities).\n- **Reviewers (`/api/v1/reviewers`)**: Non-clinical COI-filtered queue, `SKIP LOCKED` atomic claim,\n  full clinical detail post-claim, and atomic whole-request decisions.\n- **Ops Admins (`/api/v1/admins`)**: Global read, COI-checked reassignment/unassignment, immutable\n  audit trail search, zero-PHI Support Desk submission diagnostics, reviewer workload, and\n  dead-letter webhook replay.\n- **Auditors (`/api/v1/auditors`)**: Strictly read-only compliance seam (zero mutation endpoints).\n\n## Authentication (`Authorization: Bearer <JWT>`)\nAll `/api/v1/*` endpoints require a signed Bearer JWT verified against PostgreSQL (`users.is_active`\nand `claims.role == user.role`). For local development, mint tokens with:\n```bash\nuv run python scripts/mint_token.py --alias provider-maine\n```\n\n## Correlation (`X-Request-ID`) & Support Diagnostics\nPass an optional `X-Request-ID` header matching `^[A-Za-z0-9._-]{1,64}$` (otherwise a UUIDv4 is\ngenerated). Every response echoes `X-Request-ID` and embeds `correlation_id` in RFC 9457 error\nbodies. Every provider submission attempt \u2014 including malformed JSON (`400`), schema failures\n(`422`), Gate 2 linkage denials (`403`), Gate 3 domain errors (`422`), and idempotency conflicts\n(`409`) \u2014 is persisted without PHI for Support Desk lookup.\n\n## Two-Phase Submission Gate & Idempotency\n1. **Gate 1 (Syntax):** Malformed JSON (`400`) or schema violations (`422`).\n2. **Gate 2 (HIPAA Anti-Enumeration):** Verifies an active `patient_practice_links` record on the\n   practice-local date *before* reading `coverage_policies` (`403 PATIENT_NOT_LINKED_TO_PRACTICE`).\n3. **Gate 3 (Full Aggregation):** Evaluates every business rule simultaneously (nationwide DOS\n   timezone window, active coverage on DOS, ICD-10-CM & CPT/HCPCS syntax, duplicate codes, units\n   `1..999` & `>30` override) and returns all actionable errors in one RFC 9457 `422` response.\n\nDuplicates are rejected by default, with or without a key: if the practice already has an open or\ndecided request for the same member, date of service and procedure, the submission returns\n`409 DUPLICATE_REQUEST` naming the existing request. Declare a genuinely separate order with\n`distinct_order_reason`. Also send an `Idempotency-Key` header (24-hour TTL per practice;\npersisted only on `201 Created`) so a retry gets the original `201` back with\n`Idempotent-Replayed: true`; a different payload under the same key returns `409 Conflict`.\n\n## Transactions & Concurrency\nEach call commits exactly once, after its response is built. Admin reassignment requires\n`If-Match` with the `ETag` from the last read (`412` if the request changed meanwhile).\n\n## Partner Webhook Notifications (Transactional Outbox)\nWhen a request reaches a terminal decision (`approved`, `partially_approved`, or `denied`) and the\nsubmitting practice has a `webhook_url`, a HIPAA-safe thin event payload is enqueued in the same\nACID transaction and delivered with HMAC-SHA256 signing:\n- `X-Oxbridge-Event-Id`: `<outbox_uuid>` (idempotent delivery key)\n- `X-Oxbridge-Signature`: `t=<unix_timestamp>,v1=<hex(HMAC-SHA256(secret, f\"{t}.{raw_body}\"))>`\n- Payload contains metadata + `details_url` only (no clinical notes or patient demographics).",
     "summary": "HIPAA-safe, role-isolated Utilization Management Prior Authorization API.",
     "title": "Oxbridge Health Prior Authorization API",
     "version": "1.0.0"
@@ -3104,6 +3165,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "pattern": "^[A-Za-z0-9._-]{1,64}$",
                   "type": "string"
                 },
                 {
@@ -3624,7 +3686,7 @@
     },
     "/api/v1/admins/requests/{request_id}/reassign": {
       "post": {
-        "description": "Supports three operational transitions on non-terminal requests (D-09):\n- **Reassign (`in_review -> in_review`):** Provide a new active reviewer UUID.\n- **Direct-assign (`submitted -> in_review`):** Provide an active reviewer UUID.\n- **Unassign (`in_review -> submitted`):** Set `target_reviewer_id` to `null`.\n\nAll assignments enforce COI and self-review exclusion (returning `409 REVIEWER_CONFLICT_OF_INTEREST` and auditing `authz.denied` on conflict), require a non-empty `reason`, and reject terminal requests with `409 REQUEST_ALREADY_DECIDED`.",
+        "description": "Supports three operational transitions on non-terminal requests (D-09):\n- **Reassign (`in_review -> in_review`):** Provide a new active reviewer UUID.\n- **Direct-assign (`submitted -> in_review`):** Provide an active reviewer UUID.\n- **Unassign (`in_review -> submitted`):** Set `target_reviewer_id` to `null`.\n\nAll assignments enforce COI and self-review exclusion (returning `409 REVIEWER_CONFLICT_OF_INTEREST` and auditing `authz.denied` on conflict), require a non-empty `reason`, and reject terminal requests with `409 REQUEST_ALREADY_DECIDED`.\n\n**Optimistic concurrency:** send `If-Match` with the `ETag` from your last read of the request (`GET /api/v1/admins/requests/{request_id}`). If a reviewer claimed it, another admin reassigned it, or it was decided since then, the call fails with `412 VERSION_MISMATCH` instead of overwriting that change. Omitting `If-Match` returns `428`. The response carries the new `ETag`.",
         "operationId": "reassign_request_api_v1_admins_requests__request_id__reassign_post",
         "parameters": [
           {
@@ -3635,6 +3697,25 @@
               "format": "uuid",
               "title": "Request Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "The `ETag` (e.g. `\"3\"`) returned by your last read of this request. Required: a stale value returns `412`, a missing one `428`.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^\"[0-9]{1,18}\"$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `ETag` (e.g. `\"3\"`) returned by your last read of this request. Required: a stale value returns `412`, a missing one `428`.",
+              "title": "If-Match"
             }
           }
         ],
@@ -3709,6 +3790,16 @@
             },
             "description": "Target reviewer has a Conflict of Interest, request is already decided, or request is already unassigned."
           },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "`If-Match` version is stale: the resource changed since the caller read it. Re-read it (the current `ETag` is in the problem detail) and retry."
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -3718,6 +3809,16 @@
               }
             },
             "description": "Schema or business validation failed; all actionable errors are returned together."
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The mandatory `If-Match` header (the `ETag` from the last read) was not sent."
           }
         },
         "security": [
@@ -3791,6 +3892,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "pattern": "^[A-Za-z0-9._-]{1,64}$",
                   "type": "string"
                 },
                 {
@@ -4026,6 +4128,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "pattern": "^[A-Za-z0-9._-]{1,64}$",
                   "type": "string"
                 },
                 {
@@ -4780,7 +4883,7 @@
         ]
       },
       "post": {
-        "description": "Creates a new prior authorization request for an actively linked patient.\n\n**Two-Phase Validation Gate (D-06):**\n1. **Gate 1 (Syntax):** Malformed JSON returns `400`; schema violations return `422`. Both record a zero-PHI `submission_attempts` row for Support Desk triage.\n2. **Gate 2 (HIPAA Anti-Enumeration):** Verifies an active `patient_practice_links` record on the practice's local date *before* reading `coverage_policies`. Unlinked or unknown members fail closed with `403 PATIENT_NOT_LINKED_TO_PRACTICE`.\n3. **Gate 3 (Full Aggregation):** Evaluates every business rule simultaneously (timezone DOS window, active coverage on DOS, ICD-10-CM & CPT/HCPCS syntax, duplicate codes, units `1..999` & `>30` override) and returns all errors in a single `422`.\n\n**Idempotency (D-07):** Supply an optional `Idempotency-Key` header (scoped per practice, 24h TTL). Matching retries replay `201 Created` with `Idempotent-Replayed: true`; different payloads with the same key return `409 IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`. Failed `400`/`403`/`422` attempts never burn an idempotency key.",
+        "description": "Creates a new prior authorization request for an actively linked patient.\n\n**Two-Phase Validation Gate (D-06):**\n1. **Gate 1 (Syntax):** Malformed JSON returns `400`; schema violations return `422`. Both record a zero-PHI `submission_attempts` row for Support Desk triage.\n2. **Gate 2 (HIPAA Anti-Enumeration):** Verifies an active `patient_practice_links` record on the practice's local date *before* reading `coverage_policies`. Unlinked or unknown members fail closed with `403 PATIENT_NOT_LINKED_TO_PRACTICE`.\n3. **Gate 3 (Full Aggregation):** Evaluates every business rule simultaneously (timezone DOS window, active coverage on DOS, ICD-10-CM & CPT/HCPCS syntax, duplicate codes, units `1..999` & `>30` override) and returns all errors in a single `422`.\n\n**Duplicates (D-07):** An open or decided request from this practice for the same member, date of service and procedure returns `409 DUPLICATE_REQUEST` (no header needed); set `distinct_order_reason` to declare a genuinely separate order.\n\n**Idempotency (D-07):** Supply an optional `Idempotency-Key` header (scoped per practice, 24h TTL). Matching retries replay `201 Created` with `Idempotent-Replayed: true`; different payloads with the same key return `409 IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`. Failed `400`/`403`/`422` attempts never burn an idempotency key.",
         "operationId": "submit_prior_auth_request_api_v1_providers_requests_post",
         "parameters": [
           {
@@ -4792,6 +4895,7 @@
               "anyOf": [
                 {
                   "maxLength": 128,
+                  "pattern": "^[!-~]{1,128}$",
                   "type": "string"
                 },
                 {
@@ -4886,7 +4990,7 @@
                 }
               }
             },
-            "description": "Reused `Idempotency-Key` with a different request payload."
+            "description": "`DUPLICATE_REQUEST` (same member, date of service and procedure already requested by this practice) or `Idempotency-Key` reused with a different payload."
           },
           "422": {
             "content": {

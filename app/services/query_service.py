@@ -84,7 +84,6 @@ class QueryService:
             returned_request_ids=[req.id for req in items],
             total=total,
         )
-        self._session.commit()
         return RequestPage(items=tuple(items), total=total, limit=limit, offset=offset)
 
     def get_member_request(
@@ -106,7 +105,6 @@ class QueryService:
             request_id=req.id,
             projection_schema="MemberRequestView",
         )
-        self._session.commit()
         return req
 
     # ------------------------------------------------------------------
@@ -148,7 +146,6 @@ class QueryService:
             returned_request_ids=[req.id for req in items],
             total=total,
         )
-        self._session.commit()
         return RequestPage(items=tuple(items), total=total, limit=limit, offset=offset)
 
     def get_provider_request(
@@ -170,7 +167,6 @@ class QueryService:
             request_id=req.id,
             projection_schema="ProviderRequestView",
         )
-        self._session.commit()
         return req
 
     # ------------------------------------------------------------------
@@ -199,7 +195,6 @@ class QueryService:
             returned_request_ids=[req.id for req in items],
             total=total,
         )
-        self._session.commit()
         return RequestPage(items=tuple(items), total=total, limit=limit, offset=offset)
 
     def get_reviewer_request(
@@ -238,7 +233,6 @@ class QueryService:
                 reason_code=reason_code,
                 extra_metadata={"operation": "view_request"},
             )
-            self._session.commit()
             logger.warning(
                 "query.reviewer_view_denied_coi",
                 correlation_id=actor.correlation_id,
@@ -259,7 +253,6 @@ class QueryService:
                 reason_code="reviewer_not_assigned",
                 extra_metadata={"operation": "view_request"},
             )
-            self._session.commit()
             logger.warning(
                 "query.reviewer_view_denied_unassigned",
                 correlation_id=actor.correlation_id,
@@ -277,7 +270,6 @@ class QueryService:
             request_id=req.id,
             projection_schema="ReviewerRequestView",
         )
-        self._session.commit()
         return req
 
     # ------------------------------------------------------------------
@@ -315,7 +307,6 @@ class QueryService:
             returned_request_ids=[req.id for req in items],
             total=total,
         )
-        self._session.commit()
         return RequestPage(items=tuple(items), total=total, limit=limit, offset=offset)
 
     def get_any_request(
@@ -342,5 +333,4 @@ class QueryService:
             request_id=req.id,
             projection_schema=schema_name,
         )
-        self._session.commit()
         return req

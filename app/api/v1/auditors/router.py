@@ -6,8 +6,10 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
 
-from app.api.deps import get_admin_service, get_query_service, require_permission
+from app.api.deps import get_admin_service, get_db_session, get_query_service, require_permission
+from app.api.transaction import transaction
 from app.api.v1.auditors.mapper import to_auditor_audit_event_view, to_auditor_request_view
 from app.api.v1.auditors.schemas import (
     AuditorAuditEventListResponse,
@@ -37,6 +39,7 @@ router = APIRouter(prefix="/auditors", tags=["Auditors"])
     responses=problem_responses(401, 403, 422),
 )
 def list_auditor_requests(
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_ALL_REQUESTS))],
     query_service: Annotated[QueryService, Depends(get_query_service)],
     status_filter: Annotated[
@@ -64,26 +67,27 @@ def list_auditor_requests(
         Query(ge=0, description="Zero-based offset for pagination."),
     ] = 0,
 ) -> AuditorRequestListResponse:
-    page = query_service.list_all_requests(
-        actor,
-        status=status_filter,
-        practice_id=practice_id,
-        member_id=member_id,
-        assigned_reviewer_id=assigned_reviewer_id,
-        projection_schema="AuditorRequestView",
-        limit=limit,
-        offset=offset,
-    )
-    items = [to_auditor_request_view(req) for req in page.items]
-    return AuditorRequestListResponse(
-        items=items,
-        page=build_page_meta(
-            total=page.total,
-            limit=page.limit,
-            offset=page.offset,
-            returned=len(items),
-        ),
-    )
+    with transaction(session):
+        page = query_service.list_all_requests(
+            actor,
+            status=status_filter,
+            practice_id=practice_id,
+            member_id=member_id,
+            assigned_reviewer_id=assigned_reviewer_id,
+            projection_schema="AuditorRequestView",
+            limit=limit,
+            offset=offset,
+        )
+        items = [to_auditor_request_view(req) for req in page.items]
+        return AuditorRequestListResponse(
+            items=items,
+            page=build_page_meta(
+                total=page.total,
+                limit=page.limit,
+                offset=page.offset,
+                returned=len(items),
+            ),
+        )
 
 
 @router.get(
@@ -98,11 +102,15 @@ def list_auditor_requests(
 )
 def get_auditor_request(
     request_id: UUID,
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_ALL_REQUESTS))],
     query_service: Annotated[QueryService, Depends(get_query_service)],
 ) -> AuditorRequestView:
-    req = query_service.get_any_request(actor, request_id, projection_schema="AuditorRequestView")
-    return to_auditor_request_view(req)
+    with transaction(session):
+        req = query_service.get_any_request(
+            actor, request_id, projection_schema="AuditorRequestView"
+        )
+        return to_auditor_request_view(req)
 
 
 @router.get(
@@ -117,6 +125,7 @@ def get_auditor_request(
     responses=problem_responses(401, 403, 422),
 )
 def search_auditor_audit_events(
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_AUDIT_TRAIL))],
     admin_service: Annotated[AdminService, Depends(get_admin_service)],
     request_id: Annotated[
@@ -133,7 +142,10 @@ def search_auditor_audit_events(
     ] = None,
     correlation_id: Annotated[
         str | None,
-        Query(description="Filter by `X-Request-ID` correlation identifier."),
+        Query(
+            pattern=r"^[A-Za-z0-9._-]{1,64}$",
+            description="Filter by `X-Request-ID` correlation identifier.",
+        ),
     ] = None,
     returned_request_id: Annotated[
         UUID | None,
@@ -153,26 +165,27 @@ def search_auditor_audit_events(
         Query(ge=0, description="Zero-based offset for pagination."),
     ] = 0,
 ) -> AuditorAuditEventListResponse:
-    page = admin_service.search_audit_events(
-        actor,
-        request_id=request_id,
-        actor_user_id=actor_user_id,
-        action=action,
-        correlation_id=correlation_id,
-        returned_request_id=returned_request_id,
-        limit=limit,
-        offset=offset,
-    )
-    items = [to_auditor_audit_event_view(event) for event in page.items]
-    return AuditorAuditEventListResponse(
-        items=items,
-        page=build_page_meta(
-            total=page.total,
-            limit=page.limit,
-            offset=page.offset,
-            returned=len(items),
-        ),
-    )
+    with transaction(session):
+        page = admin_service.search_audit_events(
+            actor,
+            request_id=request_id,
+            actor_user_id=actor_user_id,
+            action=action,
+            correlation_id=correlation_id,
+            returned_request_id=returned_request_id,
+            limit=limit,
+            offset=offset,
+        )
+        items = [to_auditor_audit_event_view(event) for event in page.items]
+        return AuditorAuditEventListResponse(
+            items=items,
+            page=build_page_meta(
+                total=page.total,
+                limit=page.limit,
+                offset=page.offset,
+                returned=len(items),
+            ),
+        )
 
 
 @router.get(
@@ -187,11 +200,13 @@ def search_auditor_audit_events(
 )
 def get_auditor_request_audit_events(
     request_id: UUID,
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_AUDIT_TRAIL))],
     admin_service: Annotated[AdminService, Depends(get_admin_service)],
 ) -> AuditorRequestAuditTrailResponse:
-    events = admin_service.get_request_audit_trail(actor, request_id)
-    return AuditorRequestAuditTrailResponse(
-        request_id=request_id,
-        events=[to_auditor_audit_event_view(event) for event in events],
-    )
+    with transaction(session):
+        events = admin_service.get_request_audit_trail(actor, request_id)
+        return AuditorRequestAuditTrailResponse(
+            request_id=request_id,
+            events=[to_auditor_audit_event_view(event) for event in events],
+        )

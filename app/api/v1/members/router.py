@@ -6,8 +6,10 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
 
-from app.api.deps import get_query_service, require_permission
+from app.api.deps import get_db_session, get_query_service, require_permission
+from app.api.transaction import transaction
 from app.api.v1.common import build_page_meta, problem_responses
 from app.api.v1.members.mapper import to_member_request_view
 from app.api.v1.members.schemas import MemberRequestListResponse, MemberRequestView
@@ -32,6 +34,7 @@ router = APIRouter(prefix="/members", tags=["Members"])
     responses=problem_responses(401, 403, 422),
 )
 def list_member_requests(
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_OWN_REQUESTS))],
     query_service: Annotated[QueryService, Depends(get_query_service)],
     status: Annotated[
@@ -47,22 +50,23 @@ def list_member_requests(
         Query(ge=0, description="Zero-based offset for pagination."),
     ] = 0,
 ) -> MemberRequestListResponse:
-    page = query_service.list_member_requests(
-        actor,
-        status=status,
-        limit=limit,
-        offset=offset,
-    )
-    items = [to_member_request_view(req) for req in page.items]
-    return MemberRequestListResponse(
-        items=items,
-        page=build_page_meta(
-            total=page.total,
-            limit=page.limit,
-            offset=page.offset,
-            returned=len(items),
-        ),
-    )
+    with transaction(session):
+        page = query_service.list_member_requests(
+            actor,
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
+        items = [to_member_request_view(req) for req in page.items]
+        return MemberRequestListResponse(
+            items=items,
+            page=build_page_meta(
+                total=page.total,
+                limit=page.limit,
+                offset=page.offset,
+                returned=len(items),
+            ),
+        )
 
 
 @router.get(
@@ -84,8 +88,10 @@ def list_member_requests(
 )
 def get_member_request(
     request_id: UUID,
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_OWN_REQUESTS))],
     query_service: Annotated[QueryService, Depends(get_query_service)],
 ) -> MemberRequestView:
-    req = query_service.get_member_request(actor, request_id)
-    return to_member_request_view(req)
+    with transaction(session):
+        req = query_service.get_member_request(actor, request_id)
+        return to_member_request_view(req)

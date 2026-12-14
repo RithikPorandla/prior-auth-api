@@ -29,7 +29,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -98,6 +98,14 @@ class Practice(Base):
     name: Mapped[str] = mapped_column(Text, nullable=False)
     npi: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     timezone: Mapped[str] = mapped_column(Text, nullable=False)
+    # Other IANA zones where this practice performs procedures (e.g. an El Paso site of a
+    # Texas group). A submission's service_timezone override must be one of these.
+    additional_service_timezones: Mapped[list[str]] = mapped_column(
+        ARRAY(Text),
+        nullable=False,
+        default=list,
+        server_default=text("'{}'::text[]"),
+    )
     webhook_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     webhook_secret_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(
@@ -357,6 +365,9 @@ class PriorAuthRequest(Base):
     planned_date_of_service: Mapped[date] = mapped_column(Date, nullable=False)
     submission_timezone: Mapped[str] = mapped_column(Text, nullable=False)
     clinical_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Set only when the office declared this a separate order despite an existing request for
+    # the same patient, date of service and procedure (otherwise that is rejected as a duplicate).
+    distinct_order_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
         Text,
         nullable=False,

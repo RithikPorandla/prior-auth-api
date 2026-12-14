@@ -60,6 +60,7 @@ class SeedPracticeSpec:
     name: str
     npi: str
     timezone: str
+    additional_service_timezones: tuple[str, ...] = ()
     webhook_url: str | None = None
     webhook_secret_ref: str | None = None
 
@@ -94,6 +95,8 @@ SEED_PRACTICES: tuple[SeedPracticeSpec, ...] = (
         name="Lone Star Surgical Center (Texas)",
         npi="9990001002",
         timezone="America/Chicago",
+        # El Paso site: far West Texas runs on Mountain time.
+        additional_service_timezones=("America/Denver",),
     ),
     SeedPracticeSpec(
         alias="practice-california",
@@ -283,6 +286,8 @@ def seed_database(session: Session, reference_date: date | None = None) -> dict[
     # Validate configured practice timezones up front.
     for practice in SEED_PRACTICES:
         ZoneInfo(practice.timezone)
+        for zone in practice.additional_service_timezones:
+            ZoneInfo(zone)
 
     # 1. Users
     user_rows = [
@@ -305,6 +310,7 @@ def seed_database(session: Session, reference_date: date | None = None) -> dict[
             "name": p.name,
             "npi": p.npi,
             "timezone": p.timezone,
+            "additional_service_timezones": list(p.additional_service_timezones),
             "webhook_url": p.webhook_url,
             "webhook_secret_ref": p.webhook_secret_ref,
             "is_active": True,

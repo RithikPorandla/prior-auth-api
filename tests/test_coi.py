@@ -22,6 +22,7 @@ from app.db.seed import (
     SEED_PRACTICE_IDS,
     SEED_USER_IDS,
 )
+from tests.conftest import admin_etag_headers
 
 
 def _future_dos(days_ahead: int) -> str:
@@ -315,7 +316,7 @@ def test_coi04_ops_admin_assign_and_reassign_blocked_on_active_and_historical_co
             "target_reviewer_id": str(SEED_USER_IDS["reviewer-dr-rivera"]),
             "reason": "Testing historical COI admin guard.",
         },
-        headers=auth_headers("ops-admin"),
+        headers=admin_etag_headers(client, bob_req["id"]),
     )
     assert r_direct_bob.status_code == 409
 
@@ -333,7 +334,7 @@ def test_coi04_ops_admin_assign_and_reassign_blocked_on_active_and_historical_co
             "target_reviewer_id": str(SEED_USER_IDS["reviewer-dr-rivera"]),
             "reason": "Testing active COI admin reassign guard.",
         },
-        headers=auth_headers("ops-admin"),
+        headers=admin_etag_headers(client, alice_req["id"]),
     )
     assert r_reassign_alice.status_code == 409
 
@@ -439,7 +440,7 @@ def test_coi05_post_claim_coi_blocks_decision_and_allows_admin_reassignment(
                 "target_reviewer_id": str(SEED_USER_IDS["reviewer-nurse"]),
                 "reason": "Post-claim COI discovered; reassigned to unconflicted nurse.",
             },
-            headers=auth_headers("ops-admin"),
+            headers=admin_etag_headers(client, req_id),
         ).status_code
         == 200
     )

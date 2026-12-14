@@ -88,6 +88,15 @@ def configure_logging(log_level: str = "INFO") -> None:
     root_logger.addHandler(handler)
     root_logger.setLevel(resolved_level)
 
+    # Uvicorn installs its own plain-text handlers (dictConfig at startup), and its error logger
+    # prints full tracebacks for unhandled exceptions, which can embed PHI from exception messages
+    # or SQL parameters. Detach those handlers so every server log record propagates to the root
+    # handler above and passes through the same allowlist (which drops exc_info/tracebacks).
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.asgi"):
+        server_logger = logging.getLogger(name)
+        server_logger.handlers.clear()
+        server_logger.propagate = True
+
     # Never emit SQL parameter bindings to logs (HIPAA defense-in-depth).
     logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
     logging.getLogger("uvicorn.access").disabled = True

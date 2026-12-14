@@ -76,6 +76,10 @@ class AuditorRequestView(BaseModel):
     planned_date_of_service: date = Field(..., description="Scheduled service date.")
     submission_timezone: str = Field(..., description="Effective submission IANA timezone.")
     clinical_note: str | None = Field(default=None, description="Immutable clinical narrative.")
+    distinct_order_reason: str | None = Field(
+        default=None,
+        description="Office's reason for declaring this a separate order despite a duplicate.",
+    )
     status: RequestStatus = Field(..., description="Current request lifecycle status.")
     assigned_reviewer_id: UUID | None = Field(
         default=None,
