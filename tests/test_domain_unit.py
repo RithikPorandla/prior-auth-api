@@ -95,6 +95,7 @@ def _valid_submission(
     procedures: list[ProcedureInput] | None = None,
     coverage_policies: list[CoveragePolicySnapshot] | None = None,
     clinical_note: str | None = "Synthetic clinical indication for prior auth.",
+    additional_service_timezones: tuple[str, ...] = (),
 ) -> SubmissionValidationInput:
     return SubmissionValidationInput(
         practice_timezone=practice_timezone,
@@ -110,6 +111,7 @@ def _valid_submission(
             coverage_policies if coverage_policies is not None else [_active_policy()]
         ),
         clinical_note=clinical_note,
+        practice_additional_service_timezones=additional_service_timezones,
     )
 
 
@@ -218,8 +220,10 @@ def test_ut02_maine_rejected_hawaii_accepted_at_0500z_and_timezone_override() ->
     )
     assert hawaii_issues == []
 
-    # Valid service_timezone override lets a Maine-based multi-state group submit for a Hawaii DOS.
-    override_issues = validate_submission(
+    # An override to a zone the practice does not serve is rejected, and the DOS window is still
+    # judged in the practice's own zone: a Maine office can't pick a zone far behind UTC to get
+    # yesterday's date accepted in the first hours of the day.
+    unserved_issues = validate_submission(
         _valid_submission(
             practice_timezone="America/New_York",
             service_timezone="Pacific/Honolulu",
@@ -227,7 +231,32 @@ def test_ut02_maine_rejected_hawaii_accepted_at_0500z_and_timezone_override() ->
         ),
         clock=clock,
     )
+    assert {i.code for i in unserved_issues} == {"SERVICE_TIMEZONE_NOT_SERVED", "DOS_IN_PAST"}
+    assert "America/New_York" in next(i for i in unserved_issues if i.code == "DOS_IN_PAST").detail
+
+    # A group that registered its Hawaii site may submit for a Hawaii DOS from Maine.
+    override_issues = validate_submission(
+        _valid_submission(
+            practice_timezone="America/New_York",
+            service_timezone="Pacific/Honolulu",
+            planned_date_of_service=date(2026, 7, 14),
+            additional_service_timezones=("Pacific/Honolulu",),
+        ),
+        clock=clock,
+    )
     assert override_issues == []
+
+    # Overriding to the practice's own zone is always allowed.
+    assert (
+        validate_submission(
+            _valid_submission(
+                practice_timezone="America/New_York",
+                service_timezone="America/New_York",
+            ),
+            clock=clock,
+        )
+        == []
+    )
 
     # Invalid IANA service_timezone is flagged cleanly without short-circuiting other errors.
     invalid_tz_issues = validate_submission(

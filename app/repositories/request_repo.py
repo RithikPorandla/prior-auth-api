@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, func, literal, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, literal, or_, select, text, tuple_
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.models import (
@@ -30,6 +30,17 @@ class ReviewerQueueRow:
     created_at: datetime
     procedure_count: int
     high_units_flagged: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DuplicateProcedureRow:
+    """An existing request line for the same practice, member, date of service and procedure."""
+
+    request_id: UUID
+    request_number: str
+    status: str
+    code_system: str
+    procedure_code: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +87,70 @@ class RequestRepository:
         self._session.add(request)
         self._session.flush()
         return request
+
+    def lock_submission_slot(
+        self,
+        *,
+        practice_id: UUID,
+        member_id: UUID,
+        planned_date_of_service: date,
+    ) -> None:
+        """Serialize submissions for one (practice, member, date of service) until COMMIT.
+
+        Two submissions for the same slot arriving together (a retry racing the original, a
+        double click) would otherwise both pass the duplicate check before either commits.
+        A transaction-scoped advisory lock makes the second wait and then see the first.
+        """
+        slot = f"pa-submission:{practice_id}:{member_id}:{planned_date_of_service.isoformat()}"
+        self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:slot, 0))"),
+            {"slot": slot},
+        )
+
+    def find_duplicate_procedures(
+        self,
+        *,
+        practice_id: UUID,
+        member_id: UUID,
+        planned_date_of_service: date,
+        procedures: Sequence[tuple[str, str]],
+    ) -> list[DuplicateProcedureRow]:
+        """Return existing lines (any status: open or decided) matching (code_system, code).
+
+        Scoped to the submitting practice: reporting another practice's request for this
+        patient would disclose care the office is not party to.
+        """
+        if not procedures:
+            return []
+        stmt = (
+            select(
+                PriorAuthRequest.id,
+                PriorAuthRequest.request_number,
+                PriorAuthRequest.status,
+                PriorAuthProcedure.code_system,
+                PriorAuthProcedure.procedure_code,
+            )
+            .join(PriorAuthProcedure, PriorAuthProcedure.request_id == PriorAuthRequest.id)
+            .where(
+                PriorAuthRequest.practice_id == practice_id,
+                PriorAuthRequest.member_id == member_id,
+                PriorAuthRequest.planned_date_of_service == planned_date_of_service,
+                tuple_(PriorAuthProcedure.code_system, PriorAuthProcedure.procedure_code).in_(
+                    list(procedures)
+                ),
+            )
+            .order_by(PriorAuthRequest.created_at, PriorAuthProcedure.line_number)
+        )
+        return [
+            DuplicateProcedureRow(
+                request_id=row.id,
+                request_number=row.request_number,
+                status=row.status,
+                code_system=row.code_system,
+                procedure_code=row.procedure_code,
+            )
+            for row in self._session.execute(stmt)
+        ]
 
     def get_by_id(self, request_id: UUID) -> PriorAuthRequest | None:
         """Load a prior authorization request by ID with eager procedures and coverage policy."""

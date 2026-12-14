@@ -7,6 +7,7 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from typing import NoReturn
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
@@ -43,7 +44,7 @@ from app.logging import get_logger
 from app.policies.authorization import assert_provider_practice_access, require_permission
 from app.policies.permissions import Permission
 from app.repositories.directory_repo import DirectoryRepository
-from app.repositories.request_repo import RequestRepository
+from app.repositories.request_repo import DuplicateProcedureRow, RequestRepository
 from app.repositories.support_repo import SupportRepository
 from app.services.audit_service import AuditService
 
@@ -74,6 +75,7 @@ class SubmitRequestCommand:
     practice_id: UUID | None = None
     service_timezone: str | None = None
     clinical_note: str | None = None
+    distinct_order_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +95,7 @@ def compute_submission_hash(practice_id: UUID, command: SubmitRequestCommand) ->
         "planned_date_of_service": command.planned_date_of_service.isoformat(),
         "service_timezone": command.service_timezone,
         "clinical_note": command.clinical_note,
+        "distinct_order_reason": command.distinct_order_reason,
         "procedures": [
             {
                 "code_system": proc.code_system.value,
@@ -131,7 +134,7 @@ def record_malformed_or_schema_failure(
     planned_date_of_service: date | None = None,
     clock: Clock | None = None,
 ) -> SubmissionAttempt:
-    """Persist a committed zero-PHI Gate-1 (400/422) submission_attempts record.
+    """Record a zero-PHI Gate-1 (400/422) submission_attempts row (the caller commits it).
 
     Verifies optional FK references (`practice_id`, `actor_user_id`) before inserting so
     malformed payloads with nonexistent IDs never trigger ForeignKeyViolation inside
@@ -161,7 +164,6 @@ def record_malformed_or_schema_failure(
         error_summary=error_summary,
         created_at=active_clock.now_utc(),
     )
-    session.commit()
     logger.info(
         "submission.rejected_gate1",
         correlation_id=correlation_id,
@@ -356,6 +358,7 @@ class SubmissionService:
             coverage_policies=policy_snapshots,
             service_timezone=command.service_timezone,
             clinical_note=command.clinical_note,
+            practice_additional_service_timezones=tuple(practice.additional_service_timezones),
         )
         issues = validate_submission(
             validation_input,
@@ -378,7 +381,6 @@ class SubmissionService:
                 error_summary=err.sanitized_error_summary(),
                 created_at=now,
             )
-            self._session.commit()
             logger.info(
                 "submission.rejected_validation",
                 correlation_id=actor.correlation_id,
@@ -404,87 +406,64 @@ class SubmissionService:
         effective_tz = resolve_timezone(practice.timezone, command.service_timezone)
         effective_local_date = local_today(self._clock, effective_tz)
 
-        try:
-            request_number = self._request_repo.next_request_number(year=effective_local_date.year)
-            pa_request = PriorAuthRequest(
-                request_number=request_number,
-                member_id=command.member_id,
-                practice_id=practice_id,
-                coverage_policy_id=active_policy.id,
-                submitted_by_user_id=actor.user_id,
-                diagnosis_code=normalize_code(command.diagnosis_code),
-                planned_date_of_service=command.planned_date_of_service,
-                submission_timezone=effective_tz.key,
-                clinical_note=command.clinical_note,
-                status=RequestStatus.SUBMITTED.value,
-                version=1,
-                created_at=now,
-                updated_at=now,
-            )
-            procedure_models = [
-                PriorAuthProcedure(
-                    line_number=idx + 1,
-                    code_system=proc.code_system.value,
-                    procedure_code=normalize_code(proc.procedure_code),
-                    units=proc.units,
-                    high_units_flagged=proc.units > self._high_units_threshold,
-                    high_units_justification=(
-                        proc.high_units_justification.strip() or None
-                        if proc.high_units_justification is not None
-                        else None
-                    ),
-                    decision=ProcedureDecision.PENDING.value,
-                )
-                for idx, proc in enumerate(command.procedures)
-            ]
-            created_request = self._request_repo.create_request(pa_request, procedure_models)
-
-            self._audit_service.record_lifecycle_event(
+        # ------------------------------------------------------------------
+        # Step 5a: Duplicate guard (default on; works with or without Idempotency-Key)
+        # ------------------------------------------------------------------
+        self._request_repo.lock_submission_slot(
+            practice_id=practice_id,
+            member_id=command.member_id,
+            planned_date_of_service=command.planned_date_of_service,
+        )
+        if normalized_key is not None and request_hash is not None:
+            # A same-key retry may have committed while we waited for the slot lock: replay it
+            # rather than report the winner as a duplicate of itself.
+            replay_result = self._check_existing_idempotency_key(
                 actor=actor,
-                action=AuditAction.REQUEST_SUBMITTED,
-                request_id=created_request.id,
-                previous_state=None,
-                new_state={
-                    "status": RequestStatus.SUBMITTED.value,
-                    "procedure_count": len(procedure_models),
-                    "high_units_flagged_count": sum(
-                        1 for proc in procedure_models if proc.high_units_flagged
-                    ),
-                    "version": created_request.version,
-                },
-                event_metadata={
-                    "practice_id": str(practice_id),
-                    "coverage_policy_id": str(active_policy.id),
-                    "submission_timezone": effective_tz.key,
-                },
-                occurred_at=now,
-            )
-            self._support_repo.record_submission_attempt(
-                correlation_id=actor.correlation_id,
                 practice_id=practice_id,
-                actor_user_id=actor.user_id,
-                idempotency_key=normalized_key,
-                member_id_attempted=command.member_id,
-                planned_date_of_service=command.planned_date_of_service,
-                outcome=SubmissionOutcome.ACCEPTED,
-                http_status=201,
-                created_request_id=created_request.id,
-                error_summary=[],
-                created_at=now,
+                command=command,
+                normalized_key=normalized_key,
+                request_hash=request_hash,
+                now=now,
             )
-            if normalized_key is not None and request_hash is not None:
-                self._support_repo.insert_idempotency_key(
-                    practice_id=practice_id,
-                    key=normalized_key,
-                    request_hash=request_hash,
-                    created_request_id=created_request.id,
-                    created_at=now,
-                    expires_at=now + timedelta(hours=self._idempotency_ttl_hours),
-                )
+            if replay_result is not None:
+                return replay_result
+        duplicates = self._request_repo.find_duplicate_procedures(
+            practice_id=practice_id,
+            member_id=command.member_id,
+            planned_date_of_service=command.planned_date_of_service,
+            procedures=[
+                (proc.code_system.value, normalize_code(proc.procedure_code))
+                for proc in command.procedures
+            ],
+        )
+        if duplicates and command.distinct_order_reason is None:
+            self._reject_duplicate(
+                actor=actor,
+                practice_id=practice_id,
+                command=command,
+                normalized_key=normalized_key,
+                duplicates=duplicates,
+                now=now,
+            )
 
-            self._session.commit()
+        # The inserts run in a SAVEPOINT so that losing an Idempotency-Key race (another
+        # transaction committed the same key first) undoes only this attempt's rows; the outer
+        # transaction stays usable to look up and replay the winner. The handler commits.
+        try:
+            with self._session.begin_nested():
+                created_request = self._insert_request(
+                    actor=actor,
+                    command=command,
+                    practice_id=practice_id,
+                    coverage_policy_id=active_policy.id,
+                    effective_tz_key=effective_tz.key,
+                    effective_local_year=effective_local_date.year,
+                    normalized_key=normalized_key,
+                    request_hash=request_hash,
+                    duplicate_request_ids=sorted({str(dup.request_id) for dup in duplicates}),
+                    now=now,
+                )
         except IntegrityError as exc:
-            self._session.rollback()
             if (
                 normalized_key is not None
                 and request_hash is not None
@@ -502,18 +481,115 @@ class SubmissionService:
                     return recovered
             raise
 
-        hydrated = self._request_repo.get_by_id(created_request.id) or created_request
         logger.info(
             "submission.accepted",
             correlation_id=actor.correlation_id,
-            request_id=str(hydrated.id),
+            request_id=str(created_request.id),
             practice_id=str(practice_id),
             actor_user_id=str(actor.user_id),
             actor_role=actor.role.value,
             status_code=201,
             outcome=SubmissionOutcome.ACCEPTED.value,
         )
-        return SubmissionResult(request=hydrated, replayed=False)
+        return SubmissionResult(request=created_request, replayed=False)
+
+    def _insert_request(
+        self,
+        *,
+        actor: ActorContext,
+        command: SubmitRequestCommand,
+        practice_id: UUID,
+        coverage_policy_id: UUID,
+        effective_tz_key: str,
+        effective_local_year: int,
+        normalized_key: str | None,
+        request_hash: str | None,
+        duplicate_request_ids: list[str],
+        now: datetime,
+    ) -> PriorAuthRequest:
+        """Insert the request, its procedures, audit event, attempt row and idempotency key."""
+        request_number = self._request_repo.next_request_number(year=effective_local_year)
+        pa_request = PriorAuthRequest(
+            request_number=request_number,
+            member_id=command.member_id,
+            practice_id=practice_id,
+            coverage_policy_id=coverage_policy_id,
+            submitted_by_user_id=actor.user_id,
+            diagnosis_code=normalize_code(command.diagnosis_code),
+            planned_date_of_service=command.planned_date_of_service,
+            submission_timezone=effective_tz_key,
+            clinical_note=command.clinical_note,
+            distinct_order_reason=command.distinct_order_reason,
+            status=RequestStatus.SUBMITTED.value,
+            version=1,
+            created_at=now,
+            updated_at=now,
+        )
+        procedure_models = [
+            PriorAuthProcedure(
+                line_number=idx + 1,
+                code_system=proc.code_system.value,
+                procedure_code=normalize_code(proc.procedure_code),
+                units=proc.units,
+                high_units_flagged=proc.units > self._high_units_threshold,
+                high_units_justification=(
+                    proc.high_units_justification.strip() or None
+                    if proc.high_units_justification is not None
+                    else None
+                ),
+                decision=ProcedureDecision.PENDING.value,
+            )
+            for idx, proc in enumerate(command.procedures)
+        ]
+        created_request = self._request_repo.create_request(pa_request, procedure_models)
+
+        self._audit_service.record_lifecycle_event(
+            actor=actor,
+            action=AuditAction.REQUEST_SUBMITTED,
+            request_id=created_request.id,
+            previous_state=None,
+            new_state={
+                "status": RequestStatus.SUBMITTED.value,
+                "procedure_count": len(procedure_models),
+                "high_units_flagged_count": sum(
+                    1 for proc in procedure_models if proc.high_units_flagged
+                ),
+                "version": created_request.version,
+            },
+            event_metadata={
+                "practice_id": str(practice_id),
+                "coverage_policy_id": str(coverage_policy_id),
+                "submission_timezone": effective_tz_key,
+                # The reason text may be clinical, so only the fact of the override is audited.
+                "distinct_order_override": command.distinct_order_reason is not None,
+                "duplicate_of_request_ids": duplicate_request_ids,
+            },
+            occurred_at=now,
+        )
+        self._support_repo.record_submission_attempt(
+            correlation_id=actor.correlation_id,
+            practice_id=practice_id,
+            actor_user_id=actor.user_id,
+            idempotency_key=normalized_key,
+            member_id_attempted=command.member_id,
+            planned_date_of_service=command.planned_date_of_service,
+            outcome=SubmissionOutcome.ACCEPTED,
+            http_status=201,
+            created_request_id=created_request.id,
+            error_summary=[],
+            created_at=now,
+        )
+        if normalized_key is not None and request_hash is not None:
+            self._support_repo.insert_idempotency_key(
+                practice_id=practice_id,
+                key=normalized_key,
+                request_hash=request_hash,
+                created_request_id=created_request.id,
+                created_at=now,
+                expires_at=now + timedelta(hours=self._idempotency_ttl_hours),
+            )
+
+        return created_request
 
     def _resolve_and_authorize_practice(
         self,
@@ -588,7 +664,6 @@ class SubmissionService:
             error_summary=err.sanitized_error_summary(),
             created_at=now,
         )
-        self._session.commit()
         raise err
 
     def _check_existing_idempotency_key(
@@ -655,7 +730,6 @@ class SubmissionService:
             error_summary=conflict_error.sanitized_error_summary(),
             created_at=now,
         )
-        self._session.commit()
         logger.warning(
             "submission.idempotency_mismatch",
             correlation_id=actor.correlation_id,
@@ -665,6 +739,67 @@ class SubmissionService:
             status_code=409,
             outcome=SubmissionOutcome.REJECTED_CONFLICT.value,
             error_codes=["IDEMPOTENCY_KEY_PAYLOAD_MISMATCH"],
+        )
+        raise conflict_error
+
+    def _reject_duplicate(
+        self,
+        *,
+        actor: ActorContext,
+        practice_id: UUID,
+        command: SubmitRequestCommand,
+        normalized_key: str | None,
+        duplicates: Sequence[DuplicateProcedureRow],
+        now: datetime,
+    ) -> NoReturn:
+        """Record a rejected_conflict attempt and raise 409 DUPLICATE_REQUEST."""
+        line_by_code = {
+            (proc.code_system.value, normalize_code(proc.procedure_code)): idx
+            for idx, proc in enumerate(command.procedures)
+        }
+        items = [
+            ProblemErrorItem(
+                code="DUPLICATE_REQUEST",
+                pointer=f"/procedures/{line_by_code[(dup.code_system, dup.procedure_code)]}",
+                detail=(
+                    f"{dup.code_system} {dup.procedure_code} for this member on "
+                    f"{command.planned_date_of_service.isoformat()} is already on request "
+                    f"{dup.request_number} (id {dup.request_id}, status {dup.status})."
+                ),
+                remediation=(
+                    "If this is a retry, use the existing request. If it is a genuinely separate "
+                    "order, resubmit with distinct_order_reason explaining why."
+                ),
+            )
+            for dup in duplicates
+        ]
+        conflict_error = ConflictError(
+            "This practice already has a request for the same member, date of service and "
+            "procedure.",
+            code="DUPLICATE_REQUEST",
+            errors=items,
+        )
+        self._support_repo.record_submission_attempt(
+            correlation_id=actor.correlation_id,
+            practice_id=practice_id,
+            actor_user_id=actor.user_id,
+            idempotency_key=normalized_key,
+            member_id_attempted=command.member_id,
+            planned_date_of_service=command.planned_date_of_service,
+            outcome=SubmissionOutcome.REJECTED_CONFLICT,
+            http_status=409,
+            error_summary=conflict_error.sanitized_error_summary(),
+            created_at=now,
+        )
+        logger.warning(
+            "submission.rejected_duplicate",
+            correlation_id=actor.correlation_id,
+            practice_id=str(practice_id),
+            actor_user_id=str(actor.user_id),
+            actor_role=actor.role.value,
+            status_code=409,
+            outcome=SubmissionOutcome.REJECTED_CONFLICT.value,
+            error_codes=["DUPLICATE_REQUEST"],
         )
         raise conflict_error
 
@@ -683,7 +818,7 @@ class SubmissionService:
         now: datetime,
         extra_metadata: dict[str, str] | None = None,
     ) -> None:
-        """Persist committed submission_attempts (rejected_authz) + audit_events (authz.denied)."""
+        """Record submission_attempts (rejected_authz) + authz.denied audit before a 403."""
         self._support_repo.record_submission_attempt(
             correlation_id=actor.correlation_id,
             practice_id=practice_id,
@@ -704,7 +839,6 @@ class SubmissionService:
             extra_metadata=extra_metadata,
             occurred_at=now,
         )
-        self._session.commit()
         logger.warning(
             "submission.rejected_authz",
             correlation_id=actor.correlation_id,

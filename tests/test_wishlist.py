@@ -46,6 +46,7 @@ def _submit_and_decide_hawaii_request(
     *,
     clinical_note: str = "SENTINEL_WEBHOOK_CLINICAL_NOTE",
     high_units_justification: str = "SENTINEL_WEBHOOK_JUSTIFICATION",
+    days_ahead: int = 12,
 ) -> dict[str, Any]:
     """Submit and decide a request for practice-hawaii (which has webhook_url configured)."""
     sub = client.post(
@@ -53,7 +54,7 @@ def _submit_and_decide_hawaii_request(
         json={
             "member_id": str(SEED_MEMBER_IDS["member-dave"]),
             "diagnosis_code": "M54.5",
-            "planned_date_of_service": _future_dos(12),
+            "planned_date_of_service": _future_dos(days_ahead),
             "clinical_note": clinical_note,
             "procedures": [
                 {
@@ -240,9 +241,7 @@ def test_wl02_retry_backoff_recovery_dead_letter_and_admin_replay(
     with httpx.Client(transport=httpx.MockTransport(_handler_a)) as mock_http:
         # Attempt 1 -> 503 -> pending with +10s backoff
         with session_factory() as s:
-            assert (
-                process_pending_outbox_batch(s, mock_http, default_secret_resolver, clock) == 1
-            )
+            assert process_pending_outbox_batch(s, mock_http, default_secret_resolver, clock) == 1
             row = s.get(NotificationOutbox, outbox_a_id)
             assert row is not None
             assert row.status == "pending"
@@ -252,16 +251,12 @@ def test_wl02_retry_backoff_recovery_dead_letter_and_admin_replay(
         # Too early (+5s < 10s backoff) -> 0 rows polled
         clock.advance(5)
         with session_factory() as s:
-            assert (
-                process_pending_outbox_batch(s, mock_http, default_secret_resolver, clock) == 0
-            )
+            assert process_pending_outbox_batch(s, mock_http, default_secret_resolver, clock) == 0
 
         # Attempt 2 (+5s more == 10s) -> 503 -> pending with +60s backoff
         clock.advance(5)
         with session_factory() as s:
-            assert (
-                process_pending_outbox_batch(s, mock_http, default_secret_resolver, clock) == 1
-            )
+            assert process_pending_outbox_batch(s, mock_http, default_secret_resolver, clock) == 1
             row = s.get(NotificationOutbox, outbox_a_id)
             assert row is not None
             assert row.status == "pending"
@@ -270,9 +265,7 @@ def test_wl02_retry_backoff_recovery_dead_letter_and_admin_replay(
         # Attempt 3 (+60s) -> 200 -> delivered!
         clock.advance(WEBHOOK_BACKOFF_SECONDS[1])
         with session_factory() as s:
-            assert (
-                process_pending_outbox_batch(s, mock_http, default_secret_resolver, clock) == 1
-            )
+            assert process_pending_outbox_batch(s, mock_http, default_secret_resolver, clock) == 1
             row = s.get(NotificationOutbox, outbox_a_id)
             assert row is not None
             assert row.status == "delivered"
@@ -288,7 +281,7 @@ def test_wl02_retry_backoff_recovery_dead_letter_and_admin_replay(
     assert r_replay_delivered.status_code == 409
 
     # Part B: Exhaust all 5 attempts -> dead_letter -> Admin replay -> delivered!
-    _submit_and_decide_hawaii_request(client, auth_headers)
+    _submit_and_decide_hawaii_request(client, auth_headers, days_ahead=13)
     with session_factory() as s:
         outbox_b = s.execute(
             select(NotificationOutbox).where(NotificationOutbox.id != outbox_a_id)
@@ -355,13 +348,16 @@ def test_wl03_reviewer_open_workload_includes_zero_load_and_excludes_decided(
     client: TestClient,
     auth_headers: Callable[..., dict[str, str]],
 ) -> None:
+    dos_offsets = iter(range(15, 30))
+
     def _create_dave_req() -> tuple[str, str]:
+        # Each on its own date: six identical orders for one slot would be duplicates.
         resp = client.post(
             "/api/v1/providers/requests",
             json={
                 "member_id": str(SEED_MEMBER_IDS["member-dave"]),
                 "diagnosis_code": "M54.5",
-                "planned_date_of_service": _future_dos(15),
+                "planned_date_of_service": _future_dos(next(dos_offsets)),
                 "procedures": [{"code_system": "CPT", "procedure_code": "99213", "units": 1}],
             },
             headers=auth_headers("provider-hawaii"),

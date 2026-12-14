@@ -17,7 +17,7 @@ from app.db.models import (
     SubmissionAttempt,
     User,
 )
-from app.db.session import SessionLocal, create_db_engine, create_session_factory, engine, get_db
+from app.db.session import SessionLocal, create_db_engine, create_session_factory, engine
 
 __all__ = [
     "AuditEvent",
@@ -39,5 +39,4 @@ __all__ = [
     "create_db_engine",
     "create_session_factory",
     "engine",
-    "get_db",
 ]

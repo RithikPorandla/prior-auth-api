@@ -65,6 +65,7 @@ def to_reviewer_request_view(request: PriorAuthRequest) -> ReviewerRequestView:
         planned_date_of_service=request.planned_date_of_service,
         submission_timezone=request.submission_timezone,
         clinical_note=request.clinical_note,
+        distinct_order_reason=request.distinct_order_reason,
         status=RequestStatus(request.status),
         assigned_reviewer_id=request.assigned_reviewer_id,
         assigned_at=request.assigned_at,

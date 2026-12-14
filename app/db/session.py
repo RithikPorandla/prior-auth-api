@@ -14,10 +14,13 @@ from app.config import get_settings
 def create_db_engine(database_url: str | None = None) -> Engine:
     """Create a sync SQLAlchemy engine with SQL echoing permanently disabled for HIPAA."""
     url = database_url or get_settings().database_url
-    # HIPAA safeguard: echo MUST stay False so PHI-bearing SQL bind parameters never hit stdout.
+    # HIPAA safeguard: echo MUST stay False so PHI-bearing SQL bind parameters never hit stdout,
+    # and hide_parameters keeps bind values (clinical notes, denial reasons) out of the text of
+    # every DBAPIError, so a traceback or str(exc) can never carry them.
     return create_engine(
         url,
         echo=False,
+        hide_parameters=True,
         pool_pre_ping=True,
     )
 
@@ -34,15 +37,6 @@ def create_session_factory(bind_engine: Engine) -> sessionmaker[Session]:
 
 engine: Engine = create_db_engine()
 SessionLocal: sessionmaker[Session] = create_session_factory(engine)
-
-
-def get_db() -> Iterator[Session]:
-    """FastAPI dependency yielding a scoped SQLAlchemy session."""
-    session = SessionLocal()
-    try:
-        yield session
-    finally:
-        session.close()
 
 
 @contextmanager

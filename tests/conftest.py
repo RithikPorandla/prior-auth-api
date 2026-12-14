@@ -55,9 +55,7 @@ ALL_TABLES: tuple[str, ...] = (
     "users",
 )
 
-TRUNCATE_ALL_SQL = text(
-    f"TRUNCATE TABLE {', '.join(ALL_TABLES)} RESTART IDENTITY CASCADE;"
-)
+TRUNCATE_ALL_SQL = text(f"TRUNCATE TABLE {', '.join(ALL_TABLES)} RESTART IDENTITY CASCADE;")
 RESET_REQUEST_NUMBER_SEQ_SQL = text("ALTER SEQUENCE pa_request_number_seq RESTART WITH 1;")
 
 
@@ -109,6 +107,7 @@ def db_engine(test_database_url: str) -> Iterator[Engine]:
     engine = create_engine(
         test_database_url,
         echo=False,
+        hide_parameters=True,
         pool_pre_ping=True,
         pool_size=10,
         max_overflow=20,
@@ -261,3 +260,15 @@ def client(app_factory: Callable[..., FastAPI]) -> Iterator[TestClient]:
     """Per-test FastAPI TestClient backed by a cleanly reset and seeded PostgreSQL 16 test DB."""
     with TestClient(app_factory()) as test_client:
         yield test_client
+
+
+def admin_etag_headers(client: TestClient, request_id: str) -> dict[str, str]:
+    """Ops-admin headers carrying If-Match from a fresh read, as a real admin client would send.
+
+    Reassignment requires If-Match (optimistic concurrency), so tests read the request's
+    current ETag first, exactly like the admin UI does before showing the reassign form.
+    """
+    headers = build_auth_headers("ops-admin")
+    read = client.get(f"/api/v1/admins/requests/{request_id}", headers=headers)
+    assert read.status_code == 200, read.text
+    return {**headers, "If-Match": read.headers["ETag"]}

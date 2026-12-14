@@ -295,9 +295,16 @@ def run_walkthrough(base_url: str) -> None:
             f"unassigned_queue_count={workload['unassigned_queue_count']}"
         )
 
+        # Reassignment needs If-Match: the ETag from the admin's last read of the request.
+        admin_view = client.get(
+            f"/api/v1/admins/requests/{request_id}", headers=_auth_headers("ops-admin")
+        )
+        _expect_status(admin_view, 200, "admin-read-etag")
+        admin_etag_headers = {**_auth_headers("ops-admin"), "If-Match": admin_view.headers["ETag"]}
+
         coi_reassign = client.post(
             f"/api/v1/admins/requests/{request_id}/reassign",
-            headers=_auth_headers("ops-admin"),
+            headers=admin_etag_headers,
             json={"target_reviewer_id": dr_rivera_id, "reason": "Testing COI block"},
         )
         _expect_status(coi_reassign, 409, "admin-coi-block")
@@ -306,7 +313,7 @@ def run_walkthrough(base_url: str) -> None:
         reassigned = _expect_status(
             client.post(
                 f"/api/v1/admins/requests/{request_id}/reassign",
-                headers=_auth_headers("ops-admin"),
+                headers=admin_etag_headers,
                 json={
                     "target_reviewer_id": dr_chen_id,
                     "reason": "Nurse OOO; physician specialist review required.",

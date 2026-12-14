@@ -214,6 +214,24 @@ class ConflictError(AppError):
     default_problem_slug = "conflict"
 
 
+class PreconditionFailedError(AppError):
+    """412 Precondition Failed: the caller's If-Match version is stale (optimistic concurrency)."""
+
+    default_status_code = 412
+    default_code = "VERSION_MISMATCH"
+    default_title = "Resource changed since it was read"
+    default_problem_slug = "precondition-failed"
+
+
+class PreconditionRequiredError(AppError):
+    """428 Precondition Required: a state-changing call omitted the mandatory If-Match header."""
+
+    default_status_code = 428
+    default_code = "IF_MATCH_REQUIRED"
+    default_title = "If-Match header required"
+    default_problem_slug = "precondition-required"
+
+
 class ValidationProblemError(AppError):
     """422 Unprocessable Entity: aggregated Gate-3 business rule or decision validation errors."""
 

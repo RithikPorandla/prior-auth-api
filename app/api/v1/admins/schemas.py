@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.api.v1.common import PageMeta
+from app.api.v1.common import InboundModel, PageMeta
 from app.domain.enums import (
     ClinicalCredential,
     CodeSystem,
@@ -82,6 +82,10 @@ class AdminRequestView(BaseModel):
     planned_date_of_service: date = Field(..., description="Scheduled service date.")
     submission_timezone: str = Field(..., description="Effective submission IANA timezone.")
     clinical_note: str | None = Field(default=None, description="Immutable clinical narrative.")
+    distinct_order_reason: str | None = Field(
+        default=None,
+        description="Office's reason for declaring this a separate order despite a duplicate.",
+    )
     status: RequestStatus = Field(..., description="Current request lifecycle status.")
     assigned_reviewer_id: UUID | None = Field(
         default=None,
@@ -109,7 +113,7 @@ class AdminRequestListResponse(BaseModel):
     page: PageMeta = Field(..., description="Pagination metadata envelope.")
 
 
-class ReassignRequestIn(BaseModel):
+class ReassignRequestIn(InboundModel):
     """Ops Admin payload to reassign, direct-assign, or unassign a non-terminal request (D-09)."""
 
     model_config = ConfigDict(

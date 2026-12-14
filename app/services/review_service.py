@@ -13,14 +13,20 @@ from app.api.errors import (
     ConflictError,
     ConflictOfInterestError,
     NotFoundError,
+    ProblemErrorItem,
     ValidationProblemError,
 )
 from app.auth.context import ActorContext
 from app.db.models import PriorAuthRequest
 from app.domain.clock import Clock, SystemClock
-from app.domain.enums import AuditAction, ProcedureDecision, RequestStatus
+from app.domain.enums import AuditAction, CoverageStatus, ProcedureDecision, RequestStatus
 from app.domain.state_machine import assert_transition, compute_request_rollup, is_terminal
-from app.domain.validation import ProcedureDecisionInput, validate_decision
+from app.domain.validation import (
+    CoveragePolicySnapshot,
+    ProcedureDecisionInput,
+    recheck_approval_preconditions,
+    validate_decision,
+)
 from app.logging import get_logger
 from app.policies.authorization import (
     assert_reviewer_can_claim_request,
@@ -88,7 +94,6 @@ class ReviewService:
             claimed_at=now,
         )
         if req is None:
-            self._session.rollback()
             return None
 
         self._audit_service.record_lifecycle_event(
@@ -107,7 +112,6 @@ class ReviewService:
             event_metadata={"claim_mode": "queue_next"},
             occurred_at=now,
         )
-        self._session.commit()
         logger.info(
             "review.claimed_next",
             correlation_id=actor.correlation_id,
@@ -126,7 +130,6 @@ class ReviewService:
 
         req = self._request_repo.lock_request_for_update(request_id)
         if req is None:
-            self._session.rollback()
             raise NotFoundError(
                 "Prior authorization request was not found.",
                 code="REQUEST_NOT_FOUND",
@@ -134,7 +137,6 @@ class ReviewService:
 
         current_status = RequestStatus(req.status)
         if is_terminal(current_status):
-            self._session.rollback()
             raise ConflictError(
                 f"Prior authorization request in terminal status '{current_status.value}' "
                 "is already decided and final.",
@@ -162,7 +164,6 @@ class ReviewService:
                 extra_metadata={"operation": "claim_by_id"},
                 occurred_at=now,
             )
-            self._session.commit()
             logger.warning(
                 "review.claim_denied_coi",
                 correlation_id=actor.correlation_id,
@@ -176,7 +177,6 @@ class ReviewService:
             raise
 
         if current_status is not RequestStatus.SUBMITTED or req.assigned_reviewer_id is not None:
-            self._session.rollback()
             raise ConflictError(
                 "Prior authorization request has already been claimed by a reviewer.",
                 code="REQUEST_ALREADY_CLAIMED",
@@ -206,7 +206,6 @@ class ReviewService:
             event_metadata={"claim_mode": "by_id"},
             occurred_at=now,
         )
-        self._session.commit()
         logger.info(
             "review.claimed_by_id",
             correlation_id=actor.correlation_id,
@@ -231,7 +230,6 @@ class ReviewService:
 
         req = self._request_repo.lock_request_for_update(request_id)
         if req is None:
-            self._session.rollback()
             raise NotFoundError(
                 "Prior authorization request was not found.",
                 code="REQUEST_NOT_FOUND",
@@ -239,7 +237,6 @@ class ReviewService:
 
         current_status = RequestStatus(req.status)
         if is_terminal(current_status):
-            self._session.rollback()
             raise ConflictError(
                 f"Prior authorization request in status '{current_status.value}' "
                 "is already decided and final.",
@@ -269,7 +266,6 @@ class ReviewService:
                 extra_metadata={"operation": "submit_decision"},
                 occurred_at=now,
             )
-            self._session.commit()
             logger.warning(
                 "review.decision_denied_coi",
                 correlation_id=actor.correlation_id,
@@ -291,7 +287,6 @@ class ReviewService:
                 extra_metadata={"operation": "submit_decision"},
                 occurred_at=now,
             )
-            self._session.commit()
             logger.warning(
                 "review.decision_denied_authz",
                 correlation_id=actor.correlation_id,
@@ -303,19 +298,18 @@ class ReviewService:
                 error_codes=[exc.code],
             )
             raise
-        except ConflictError:
-            self._session.rollback()
-            raise
 
         expected_procedure_ids = {proc.id for proc in req.procedures}
         issues = validate_decision(expected_procedure_ids, decisions)
         if issues:
-            self._session.rollback()
             raise ValidationProblemError.from_issues(
                 issues,
                 title="Prior authorization decision validation failed",
                 code="DECISION_VALIDATION_FAILED",
             )
+
+        if any(item.decision is ProcedureDecision.APPROVED for item in decisions):
+            self._assert_still_approvable(req)
 
         rollup_status = compute_request_rollup([item.decision for item in decisions])
         assert_transition(current_status, rollup_status)
@@ -395,7 +389,6 @@ class ReviewService:
                 occurred_at=now,
             )
 
-        self._session.commit()
         logger.info(
             "review.decided",
             correlation_id=actor.correlation_id,
@@ -406,3 +399,32 @@ class ReviewService:
             outcome=rollup_status.value,
         )
         return req
+
+    def _assert_still_approvable(self, req: PriorAuthRequest) -> None:
+        """Refuse an approval if coverage or the date of service changed while it waited (409).
+
+        Checked under the row lock, against the member's coverage as it is now and "today" in
+        the request's submission time zone. Denials skip this check.
+        """
+        policies = [
+            CoveragePolicySnapshot(
+                id=policy.id,
+                status=CoverageStatus(policy.status),
+                effective_from=policy.effective_from,
+                effective_to=policy.effective_to,
+            )
+            for policy in self._directory_repo.list_coverage_policies_for_member(req.member_id)
+        ]
+        issues = recheck_approval_preconditions(
+            planned_date_of_service=req.planned_date_of_service,
+            submission_timezone=req.submission_timezone,
+            coverage_policies=policies,
+            clock=self._clock,
+        )
+        if issues:
+            raise ConflictError(
+                "This request can no longer be approved: facts checked at submission have "
+                "changed. It can still be denied.",
+                code="APPROVAL_PRECONDITIONS_CHANGED",
+                errors=[ProblemErrorItem.from_validation_issue(issue) for issue in issues],
+            )

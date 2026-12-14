@@ -31,6 +31,7 @@ def to_submit_request_command(payload: SubmitPriorAuthRequestIn) -> SubmitReques
         practice_id=payload.practice_id,
         service_timezone=payload.service_timezone,
         clinical_note=payload.clinical_note,
+        distinct_order_reason=payload.distinct_order_reason,
     )
 
 
@@ -62,6 +63,7 @@ def to_provider_request_view(request: PriorAuthRequest) -> ProviderRequestView:
         planned_date_of_service=request.planned_date_of_service,
         submission_timezone=request.submission_timezone,
         clinical_note=request.clinical_note,
+        distinct_order_reason=request.distinct_order_reason,
         status=RequestStatus(request.status),
         created_at=request.created_at,
         updated_at=request.updated_at,

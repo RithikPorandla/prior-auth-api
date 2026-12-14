@@ -6,8 +6,10 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
+from sqlalchemy.orm import Session
 
-from app.api.deps import get_query_service, get_review_service, require_permission
+from app.api.deps import get_db_session, get_query_service, get_review_service, require_permission
+from app.api.transaction import transaction
 from app.api.v1.common import build_page_meta, problem_responses
 from app.api.v1.reviewers.mapper import (
     to_procedure_decision_inputs,
@@ -43,6 +45,7 @@ router = APIRouter(prefix="/reviewers", tags=["Reviewers"])
     responses=problem_responses(401, 403, 422),
 )
 def list_review_queue(
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_REVIEW_QUEUE))],
     review_service: Annotated[ReviewService, Depends(get_review_service)],
     limit: Annotated[
@@ -54,17 +57,18 @@ def list_review_queue(
         Query(ge=0, description="Zero-based offset for pagination."),
     ] = 0,
 ) -> ReviewerQueueListResponse:
-    page = review_service.list_queue(actor, limit=limit, offset=offset)
-    items = [to_reviewer_queue_item_view(row) for row in page.items]
-    return ReviewerQueueListResponse(
-        items=items,
-        page=build_page_meta(
-            total=page.total,
-            limit=page.limit,
-            offset=page.offset,
-            returned=len(items),
-        ),
-    )
+    with transaction(session):
+        page = review_service.list_queue(actor, limit=limit, offset=offset)
+        items = [to_reviewer_queue_item_view(row) for row in page.items]
+        return ReviewerQueueListResponse(
+            items=items,
+            page=build_page_meta(
+                total=page.total,
+                limit=page.limit,
+                offset=page.offset,
+                returned=len(items),
+            ),
+        )
 
 
 @router.post(
@@ -89,13 +93,15 @@ def list_review_queue(
     },
 )
 def claim_next_from_queue(
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.CLAIM_REVIEW_REQUEST))],
     review_service: Annotated[ReviewService, Depends(get_review_service)],
 ) -> ReviewerRequestView | Response:
-    req = review_service.claim_next(actor)
-    if req is None:
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-    return to_reviewer_request_view(req)
+    with transaction(session):
+        req = review_service.claim_next(actor)
+        if req is None:
+            return Response(status_code=status.HTTP_204_NO_CONTENT)
+        return to_reviewer_request_view(req)
 
 
 @router.post(
@@ -123,11 +129,13 @@ def claim_next_from_queue(
 )
 def claim_request_by_id(
     request_id: UUID,
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.CLAIM_REVIEW_REQUEST))],
     review_service: Annotated[ReviewService, Depends(get_review_service)],
 ) -> ReviewerRequestView:
-    req = review_service.claim_by_id(actor, request_id)
-    return to_reviewer_request_view(req)
+    with transaction(session):
+        req = review_service.claim_by_id(actor, request_id)
+        return to_reviewer_request_view(req)
 
 
 @router.get(
@@ -142,6 +150,7 @@ def claim_request_by_id(
     responses=problem_responses(401, 403, 422),
 )
 def list_reviewer_requests(
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_ASSIGNED_REQUESTS))],
     query_service: Annotated[QueryService, Depends(get_query_service)],
     status_filter: Annotated[
@@ -157,22 +166,23 @@ def list_reviewer_requests(
         Query(ge=0, description="Zero-based offset for pagination."),
     ] = 0,
 ) -> ReviewerRequestListResponse:
-    page = query_service.list_reviewer_requests(
-        actor,
-        status=status_filter,
-        limit=limit,
-        offset=offset,
-    )
-    items = [to_reviewer_request_view(req) for req in page.items]
-    return ReviewerRequestListResponse(
-        items=items,
-        page=build_page_meta(
-            total=page.total,
-            limit=page.limit,
-            offset=page.offset,
-            returned=len(items),
-        ),
-    )
+    with transaction(session):
+        page = query_service.list_reviewer_requests(
+            actor,
+            status=status_filter,
+            limit=limit,
+            offset=offset,
+        )
+        items = [to_reviewer_request_view(req) for req in page.items]
+        return ReviewerRequestListResponse(
+            items=items,
+            page=build_page_meta(
+                total=page.total,
+                limit=page.limit,
+                offset=page.offset,
+                returned=len(items),
+            ),
+        )
 
 
 @router.get(
@@ -197,11 +207,13 @@ def list_reviewer_requests(
 )
 def get_reviewer_request(
     request_id: UUID,
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.VIEW_ASSIGNED_REQUESTS))],
     query_service: Annotated[QueryService, Depends(get_query_service)],
 ) -> ReviewerRequestView:
-    req = query_service.get_reviewer_request(actor, request_id)
-    return to_reviewer_request_view(req)
+    with transaction(session):
+        req = query_service.get_reviewer_request(actor, request_id)
+        return to_reviewer_request_view(req)
 
 
 @router.post(
@@ -236,14 +248,16 @@ def get_reviewer_request(
 def submit_decision(
     request_id: UUID,
     payload: SubmitDecisionIn,
+    session: Annotated[Session, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_permission(Permission.DECIDE_REQUEST))],
     review_service: Annotated[ReviewService, Depends(get_review_service)],
 ) -> ReviewerRequestView:
-    decisions = to_procedure_decision_inputs(payload)
-    req = review_service.submit_decision(
-        actor,
-        request_id,
-        decisions=decisions,
-        decision_summary=payload.decision_summary,
-    )
-    return to_reviewer_request_view(req)
+    with transaction(session):
+        decisions = to_procedure_decision_inputs(payload)
+        req = review_service.submit_decision(
+            actor,
+            request_id,
+            decisions=decisions,
+            decision_summary=payload.decision_summary,
+        )
+        return to_reviewer_request_view(req)

@@ -5,14 +5,14 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.errors import PROBLEM_JSON_MEDIA_TYPE
 from app.db.seed import (
@@ -22,6 +22,7 @@ from app.db.seed import (
     SEED_USER_IDS,
 )
 from app.domain.clock import FixedClock
+from tests.conftest import admin_etag_headers
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -385,6 +386,7 @@ def test_it02_temporal_coverage_and_expired_linkage_boundaries(
 def test_it02_maine_vs_hawaii_http_timezone_boundary_with_fixed_clock(
     app_factory: Callable[..., FastAPI],
     auth_headers: Callable[..., dict[str, str]],
+    session_factory: sessionmaker[Session],
 ) -> None:
     # 05:00:00Z on any date is 00:00 EST / 01:00 EDT in Maine (ref_day)
     # and 19:00 HST in Hawaii (ref_day - 1), squarely inside seeded active coverage.
@@ -423,7 +425,34 @@ def test_it02_maine_vs_hawaii_http_timezone_boundary_with_fixed_clock(
         assert hawaii_resp.status_code == 201
         assert hawaii_resp.json()["submission_timezone"] == "Pacific/Honolulu"
 
-        # Valid service_timezone override allows Maine office scheduling a Hawaii procedure
+        # Override to a zone the Maine practice does not serve -> 422, judged in Maine's zone
+        unserved_resp = tz_client.post(
+            "/api/v1/providers/requests",
+            json={
+                "member_id": str(SEED_MEMBER_IDS["member-alice"]),
+                "diagnosis_code": "M54.5",
+                "planned_date_of_service": hawaii_today_str,
+                "service_timezone": "Pacific/Honolulu",
+                "procedures": [{"code_system": "CPT", "procedure_code": "99213", "units": 1}],
+            },
+            headers=auth_headers("provider-maine"),
+        )
+        assert unserved_resp.status_code == 422
+        assert {e["code"] for e in unserved_resp.json()["errors"]} == {
+            "SERVICE_TIMEZONE_NOT_SERVED",
+            "DOS_IN_PAST",
+        }
+
+        # Once the practice registers a Hawaii site, the same override is accepted
+        with session_factory() as s:
+            s.execute(
+                text(
+                    "UPDATE practices SET additional_service_timezones = "
+                    "ARRAY['Pacific/Honolulu'] WHERE id = :id"
+                ),
+                {"id": SEED_PRACTICE_IDS["practice-maine"]},
+            )
+            s.commit()
         override_resp = tz_client.post(
             "/api/v1/providers/requests",
             json={
@@ -695,9 +724,13 @@ def test_it05_idempotency_key_replay_mismatch_and_post_validation_fix_retry(
     )
     assert r_fail.status_code == 422
 
+    # A different order (next day), so the default duplicate guard doesn't apply.
+    next_day = (
+        date.fromisoformat(payload["planned_date_of_service"]) + timedelta(days=1)
+    ).isoformat()
     r_fixed = client.post(
         "/api/v1/providers/requests",
-        json=payload,
+        json={**payload, "planned_date_of_service": next_day},
         headers=auth_headers("provider-maine", idempotency_key="idem-key-retry-after-fix"),
     )
     assert r_fixed.status_code == 201
@@ -726,7 +759,7 @@ def test_it06_ops_admin_assign_reassign_unassign_and_mandatory_reason(
             "target_reviewer_id": str(SEED_USER_IDS["reviewer-nurse"]),
             "reason": "   ",
         },
-        headers=auth_headers("ops-admin"),
+        headers=admin_etag_headers(client, req_id),
     )
     assert r_blank.status_code == 422
     assert r_blank.json()["errors"][0]["code"] == "REASON_REQUIRED"
@@ -735,7 +768,7 @@ def test_it06_ops_admin_assign_reassign_unassign_and_mandatory_reason(
     r_already_unassigned = client.post(
         f"/api/v1/admins/requests/{req_id}/reassign",
         json={"target_reviewer_id": None, "reason": "Already unassigned check."},
-        headers=auth_headers("ops-admin"),
+        headers=admin_etag_headers(client, req_id),
     )
     assert r_already_unassigned.status_code == 409
 
@@ -746,7 +779,7 @@ def test_it06_ops_admin_assign_reassign_unassign_and_mandatory_reason(
             "target_reviewer_id": str(SEED_USER_IDS["reviewer-nurse"]),
             "reason": "Expedited surgical queue direct assignment.",
         },
-        headers=auth_headers("ops-admin"),
+        headers=admin_etag_headers(client, req_id),
     )
     assert r_direct.status_code == 200
     assert r_direct.json()["status"] == "in_review"
@@ -759,7 +792,7 @@ def test_it06_ops_admin_assign_reassign_unassign_and_mandatory_reason(
             "target_reviewer_id": str(SEED_USER_IDS["reviewer-dr-chen"]),
             "reason": "Nurse OOO; handing off to physician reviewer.",
         },
-        headers=auth_headers("ops-admin"),
+        headers=admin_etag_headers(client, req_id),
     )
     assert r_reassign.status_code == 200
     assert r_reassign.json()["assigned_reviewer_id"] == str(SEED_USER_IDS["reviewer-dr-chen"])
@@ -781,7 +814,7 @@ def test_it06_ops_admin_assign_reassign_unassign_and_mandatory_reason(
     r_unassign = client.post(
         f"/api/v1/admins/requests/{req_id}/reassign",
         json={"target_reviewer_id": None, "reason": "Returning to shared queue for shift change."},
-        headers=auth_headers("ops-admin"),
+        headers=admin_etag_headers(client, req_id),
     )
     assert r_unassign.status_code == 200
     assert r_unassign.json()["status"] == "submitted"
@@ -874,14 +907,14 @@ def test_it07_app_layer_finality_blocks_post_decision_mutations(
             "target_reviewer_id": str(SEED_USER_IDS["reviewer-dr-chen"]),
             "reason": "Reopen attempt",
         },
-        headers=auth_headers("ops-admin"),
+        headers=admin_etag_headers(client, req_id),
     )
     assert r_reassign.status_code == 409
 
     r_unassign = client.post(
         f"/api/v1/admins/requests/{req_id}/reassign",
         json={"target_reviewer_id": None, "reason": "Unassign finalized attempt"},
-        headers=auth_headers("ops-admin"),
+        headers=admin_etag_headers(client, req_id),
     )
     assert r_unassign.status_code == 409
 

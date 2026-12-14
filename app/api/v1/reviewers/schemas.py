@@ -12,7 +12,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.api.v1.common import PageMeta
+from app.api.v1.common import InboundModel, PageMeta
 from app.domain.enums import CodeSystem, CoverageStatus, ProcedureDecision, RequestStatus
 
 
@@ -188,6 +188,10 @@ class ReviewerRequestView(BaseModel):
         default=None,
         description="Immutable provider clinical narrative.",
     )
+    distinct_order_reason: str | None = Field(
+        default=None,
+        description="Office's reason for declaring this a separate order despite a duplicate.",
+    )
     status: RequestStatus = Field(..., description="Current request lifecycle status.")
     assigned_reviewer_id: UUID | None = Field(
         default=None,
@@ -227,7 +231,7 @@ class ReviewerRequestListResponse(BaseModel):
     page: PageMeta = Field(..., description="Pagination metadata envelope.")
 
 
-class ProcedureDecisionItemIn(BaseModel):
+class ProcedureDecisionItemIn(InboundModel):
     """Single per-procedure clinical decision inside an atomic whole-request decision payload."""
 
     model_config = ConfigDict(
@@ -285,7 +289,7 @@ class ProcedureDecisionItemIn(BaseModel):
         return stripped or None
 
 
-class SubmitDecisionIn(BaseModel):
+class SubmitDecisionIn(InboundModel):
     """Atomic whole-request decision payload deciding every procedure simultaneously (D-05)."""
 
     model_config = ConfigDict(
