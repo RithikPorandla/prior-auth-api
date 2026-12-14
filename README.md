@@ -2,7 +2,7 @@
 
 **A healthcare utilization-management backend.** Provider offices submit prior-authorization requests, clinical reviewers claim and decide them, and admins and auditors oversee the process, with HIPAA-grade privacy and correctness enforced all the way down to the database.
 
-[![CI](https://github.com/RithikPorandla/Auth_API_Challenge/actions/workflows/ci.yml/badge.svg)](https://github.com/RithikPorandla/Auth_API_Challenge/actions/workflows/ci.yml)
+[![CI](https://github.com/RithikPorandla/prior-auth-api/actions/workflows/ci.yml/badge.svg)](https://github.com/RithikPorandla/prior-auth-api/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
