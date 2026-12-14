@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint, type-check & test (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: oxbridge
+          POSTGRES_PASSWORD: oxbridge_dev
+          POSTGRES_DB: oxbridge_pa_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U oxbridge -d oxbridge_pa_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # 100% synthetic dev-only values (see .env.example); no real secrets involved.
+      DATABASE_URL: postgresql+psycopg://oxbridge:oxbridge_dev@localhost:5432/oxbridge_pa_test
+      TEST_DATABASE_URL: postgresql+psycopg://oxbridge:oxbridge_dev@localhost:5432/oxbridge_pa_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked --dev
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format
+        run: uv run ruff format --check app tests
+
+      - name: Mypy
+        run: uv run mypy app
+
+      - name: Tests
+        run: uv run pytest -p no:warnings -rfE
